@@ -145,9 +145,7 @@ class AsyncEncryptedIndex:
         KMS-backed indexes) and refresh the cached immutable fields.
         Raises the raw ``ApiException`` so `AsyncClient.load_index` can
         translate it with its own context."""
-        response = await self._api.get_index_info_v1_indexes_describe_post(
-            index_operation_request=self._ior()
-        )
+        response = await self._api.describe_index(index_operation_request=self._ior())
         if response.dimension:
             self._dimension = response.dimension
         self._metric = response.metric
@@ -260,9 +258,7 @@ class AsyncEncryptedIndex:
             CyborgDBError: If the index could not be deleted.
         """
         try:
-            await self._api.delete_index_v1_indexes_delete_post(
-                index_operation_request=self._ior()
-            )
+            await self._api.delete_index(index_operation_request=self._ior())
             return
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to delete index")
@@ -297,7 +293,7 @@ class AsyncEncryptedIndex:
                 ids=ids,
                 include=include,
             )
-            response = await self._api.get_vectors_v1_vectors_get_post(
+            response = await self._api.get_vectors(
                 get_request=get_request,
                 _headers=self._request_headers(),
             )
@@ -347,7 +343,7 @@ class AsyncEncryptedIndex:
                 max_memory=max_memory,
             )
 
-            await self._api.train_index_v1_indexes_train_post(train_request=request)
+            await self._api.train_index(train_request=request)
             return
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to train index")
@@ -393,7 +389,7 @@ class AsyncEncryptedIndex:
             request = build_upsert_request(
                 _models, self._index_name, self._key_to_hex(), arg1, arg2
             )
-            await self._api.upsert_vectors_v1_vectors_upsert_post(
+            await self._api.upsert_vectors(
                 upsert_request=request,
                 _headers=self._request_headers(),
             )
@@ -439,7 +435,7 @@ class AsyncEncryptedIndex:
                 metadata,
                 contents,
             )
-            await self._api.upsert_vectors_binary_v1_vectors_upsert_binary_post(
+            await self._api.upsert_vectors_binary(
                 binary_upsert_request=request,
                 _headers=self._request_headers(),
             )
@@ -468,9 +464,7 @@ class AsyncEncryptedIndex:
             delete_request = DeleteRequest(
                 index_key=self._key_to_hex(), index_name=self._index_name, ids=ids
             )
-            await self._api.delete_vectors_v1_vectors_delete_post(
-                delete_request=delete_request
-            )
+            await self._api.delete_vectors(delete_request=delete_request)
             return
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to delete items")
@@ -594,8 +588,8 @@ class AsyncEncryptedIndex:
                 hybrid_kwargs,
             )
 
-            raw_response = await self._api.query_vectors_v1_vectors_query_post_without_preload_content(
-                request=request,
+            raw_response = await self._api.query_vectors_without_preload_content(
+                query_request=request,
                 _headers=self._request_headers(),
             )
             body = await raw_response.aread()
@@ -692,11 +686,9 @@ class AsyncEncryptedIndex:
                     window_mult,
                 ),
             )
-            response = (
-                await self._api.query_vectors_binary_v1_vectors_query_binary_post(
-                    binary_query_request=request,
-                    _headers=self._request_headers(),
-                )
+            response = await self._api.query_vectors_binary(
+                binary_query_request=request,
+                _headers=self._request_headers(),
             )
             return parse_binary_query_response(response, is_single_query)
 
@@ -776,9 +768,7 @@ class AsyncEncryptedIndex:
                 text_field_weights,
                 require_all_terms,
             )
-            response = await self._api.query_metadata_v1_vectors_query_metadata_post(
-                query_metadata_request=request
-            )
+            response = await self._api.query_metadata(query_metadata_request=request)
             return parse_query_metadata_response(response, text)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to query metadata")
@@ -796,9 +786,7 @@ class AsyncEncryptedIndex:
             list_ids_request = ListIDsRequest(
                 index_key=self._key_to_hex(), index_name=self._index_name
             )
-            response = await self._api.list_ids_v1_vectors_list_ids_post(
-                list_ids_request=list_ids_request
-            )
+            response = await self._api.list_ids(list_ids_request=list_ids_request)
 
             return response.ids
         except _TRANSLATED_ERRORS as e:
@@ -817,9 +805,7 @@ class AsyncEncryptedIndex:
             CyborgDBError: If the count could not be retrieved.
         """
         try:
-            response = await self._api.get_index_size_v1_vectors_num_vectors_post(
-                index_operation_request=self._ior()
-            )
+            response = await self._api.num_vectors(index_operation_request=self._ior())
             return response.result
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get the number of vectors")
@@ -834,9 +820,7 @@ class AsyncEncryptedIndex:
             A dictionary containing training status information.
         """
         try:
-            response = (
-                await self._api.get_training_status_v1_indexes_training_status_get()
-            )
+            response = await self._api.get_training_status()
 
             if self._index_name in response.training_indexes:
                 return True
@@ -872,14 +856,16 @@ class AsyncEncryptedIndex:
             ValidationError: If ``permissions`` is invalid.
         """
         # SDK-supplied-KEK indexes: the service needs the index key to
-        # unwrap the root DEK and re-wrap it under the new user's key.
-        # KMS-backed indexes resolve it server-side, so index_key is None.
-        request = CreateUserRequest(
-            permissions=permissions, index_key=self._index_key_hex
-        )
+        # unwrap the root DEK and re-wrap it under the new user's key. It
+        # travels in the X-Index-Key header, as for list_users and
+        # delete_user. KMS-backed indexes resolve it server-side, so the
+        # header is omitted (None).
+        request = CreateUserRequest(permissions=permissions)
         try:
-            response = await self._api.create_user_v1_indexes_index_name_users_post(
-                index_name=self._index_name, create_user_request=request
+            response = await self._api.create_user(
+                index_name=self._index_name,
+                create_user_request=request,
+                x_index_key=self._index_key_hex,
             )
             return {"user_id": response.user_id, "api_key": response.api_key}
         except _TRANSLATED_ERRORS as e:
@@ -900,7 +886,7 @@ class AsyncEncryptedIndex:
             CyborgDBError: If the users could not be listed for another reason.
         """
         try:
-            response = await self._api.list_users_v1_indexes_index_name_users_get(
+            response = await self._api.list_users(
                 index_name=self._index_name, x_index_key=self._index_key_hex
             )
             return [
@@ -926,7 +912,7 @@ class AsyncEncryptedIndex:
             CyborgDBError: If the user could not be deleted.
         """
         try:
-            await self._api.delete_user_v1_indexes_index_name_users_user_id_delete(
+            await self._api.delete_user(
                 index_name=self._index_name,
                 user_id=user_id,
                 x_index_key=self._index_key_hex,

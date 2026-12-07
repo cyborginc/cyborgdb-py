@@ -10,11 +10,11 @@ from cyborgdb.exceptions import ServiceError
 from cyborgdb.openapi_client.exceptions import ApiException
 from cyborgdb.openapi_client.models import (
     EmbeddingModelInfo,
-    EmbeddingModelListResponseModel,
+    EmbeddingModelListResponse,
 )
 from cyborgdb.openapi_client_async.exceptions import ApiException as AsyncApiException
 
-MODELS = EmbeddingModelListResponseModel(
+MODELS = EmbeddingModelListResponse(
     models=[
         EmbeddingModelInfo(
             name="sentence-transformers/all-MiniLM-L6-v2",
@@ -61,23 +61,21 @@ class TestListEmbeddingModels(unittest.TestCase):
     def test_returns_plain_dicts_in_service_order(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.list_embedding_models_v1_embedding_models_get.return_value = MODELS
+        client.api.list_embedding_models.return_value = MODELS
         self.assertEqual(client.list_embedding_models(), EXPECTED)
 
     def test_empty_list(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.list_embedding_models_v1_embedding_models_get.return_value = (
-            EmbeddingModelListResponseModel(models=[])
+        client.api.list_embedding_models.return_value = EmbeddingModelListResponse(
+            models=[]
         )
         self.assertEqual(client.list_embedding_models(), [])
 
     def test_errors_are_typed(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.list_embedding_models_v1_embedding_models_get.side_effect = (
-            _server_error(ApiException)
-        )
+        client.api.list_embedding_models.side_effect = _server_error(ApiException)
         with self.assertRaises(ServiceError):
             client.list_embedding_models()
 
@@ -85,9 +83,7 @@ class TestListEmbeddingModels(unittest.TestCase):
         async def run():
             client = AsyncClient("http://localhost:8000")
             client.api = MagicMock()
-            client.api.list_embedding_models_v1_embedding_models_get = AsyncMock(
-                return_value=MODELS
-            )
+            client.api.list_embedding_models = AsyncMock(return_value=MODELS)
             try:
                 return await client.list_embedding_models()
             finally:
@@ -99,7 +95,7 @@ class TestListEmbeddingModels(unittest.TestCase):
         async def run():
             client = AsyncClient("http://localhost:8000")
             client.api = MagicMock()
-            client.api.list_embedding_models_v1_embedding_models_get = AsyncMock(
+            client.api.list_embedding_models = AsyncMock(
                 side_effect=_server_error(AsyncApiException)
             )
             try:

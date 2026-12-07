@@ -228,14 +228,12 @@ class TestDescriptors:
         ]
 
         sync_api = MagicMock()
-        sync_api.get_index_info_v1_indexes_describe_post.side_effect = list(responses)
+        sync_api.describe_index.side_effect = list(responses)
         sync_index = _sync_index(sync_api)
         sync_seen = [sync_index.dimension, sync_index.dimension, sync_index.dimension]
 
         async_api = MagicMock()
-        async_api.get_index_info_v1_indexes_describe_post = AsyncMock(
-            side_effect=list(responses)
-        )
+        async_api.describe_index = AsyncMock(side_effect=list(responses))
         async_index = _async_index(async_api)
         async_seen = [
             await async_index.dimension(),
@@ -245,22 +243,20 @@ class TestDescriptors:
 
         assert async_seen == sync_seen == [0, 8, 8]
         assert (
-            async_api.get_index_info_v1_indexes_describe_post.call_count
-            == sync_api.get_index_info_v1_indexes_describe_post.call_count
+            async_api.describe_index.call_count
+            == sync_api.describe_index.call_count
             == 2
         )
 
     @pytest.mark.asyncio
     async def test_metric_caching_matches_sync(self):
         sync_api = MagicMock()
-        sync_api.get_index_info_v1_indexes_describe_post.return_value = (
-            _describe_response(metric="cosine")
-        )
+        sync_api.describe_index.return_value = _describe_response(metric="cosine")
         sync_index = _sync_index(sync_api)
         sync_seen = [sync_index.metric, sync_index.metric]
 
         async_api = MagicMock()
-        async_api.get_index_info_v1_indexes_describe_post = AsyncMock(
+        async_api.describe_index = AsyncMock(
             return_value=_describe_response(metric="cosine")
         )
         async_index = _async_index(async_api)
@@ -268,21 +264,19 @@ class TestDescriptors:
 
         assert async_seen == sync_seen == ["cosine", "cosine"]
         assert (
-            async_api.get_index_info_v1_indexes_describe_post.call_count
-            == sync_api.get_index_info_v1_indexes_describe_post.call_count
+            async_api.describe_index.call_count
+            == sync_api.describe_index.call_count
             == 1
         )
 
     @pytest.mark.asyncio
     async def test_n_lists_is_fetched_every_call(self):
         api = MagicMock()
-        api.get_index_info_v1_indexes_describe_post = AsyncMock(
-            return_value=_describe_response()
-        )
+        api.describe_index = AsyncMock(return_value=_describe_response())
         index = _async_index(api)
         await index.n_lists()
         await index.n_lists()
-        assert api.get_index_info_v1_indexes_describe_post.call_count == 2
+        assert api.describe_index.call_count == 2
 
     @pytest.mark.asyncio
     async def test_describe_errors_are_translated(self):
@@ -290,7 +284,7 @@ class TestDescriptors:
         exc.headers = {}
         exc.body = json.dumps({"detail": "index not found"})
         api = MagicMock()
-        api.get_index_info_v1_indexes_describe_post = AsyncMock(side_effect=exc)
+        api.describe_index = AsyncMock(side_effect=exc)
         index = _async_index(api)
         for name in DESCRIPTOR_METHODS + ["is_trained"]:
             with pytest.raises(NotFoundError):
@@ -571,7 +565,7 @@ class TestValidation:
             await index.query(np.zeros((1, 1, 1), dtype=np.float32))
         with pytest.raises(ValidationError):
             await index.query_metadata(order_by={"a": 1, "b": -1})
-        index._api.upsert_vectors_v1_vectors_upsert_post.assert_not_called()
+        index._api.upsert_vectors.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_pydantic_rejections_are_translated(self):

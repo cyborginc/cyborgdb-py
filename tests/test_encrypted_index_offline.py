@@ -53,7 +53,7 @@ class TestUpsertBinaryContents(unittest.TestCase):
         index.upsert_binary(
             ["a", "b", "c"], np.zeros((3, 2), dtype=np.float32), contents=contents
         )
-        request = api.upsert_vectors_binary_v1_vectors_upsert_binary_post.call_args
+        request = api.upsert_vectors_binary.call_args
         return request.kwargs["binary_upsert_request"].batch.to_dict()
 
     def test_str_and_bytes_contents_are_accepted(self):
@@ -106,7 +106,7 @@ class TestUpsertContents(unittest.TestCase):
     def test_bytes_contents_are_sent_as_utf8_text(self):
         api = MagicMock()
         _index(api).upsert([{"id": "a", "vector": [0.0, 1.0], "contents": b"alpha"}])
-        request = api.upsert_vectors_v1_vectors_upsert_post.call_args
+        request = api.upsert_vectors.call_args
         sent = request.kwargs["upsert_request"].to_dict()
         self.assertEqual(sent["items"][0]["contents"], "alpha")
 
@@ -132,7 +132,7 @@ class TestUpsertContents(unittest.TestCase):
         _index(api).upsert(
             [{"id": "a", "vector": [0.0], "contents": "caf\u00e9 \U0001f600"}]
         )
-        request = api.upsert_vectors_v1_vectors_upsert_post.call_args
+        request = api.upsert_vectors.call_args
         sent = request.kwargs["upsert_request"].to_dict()
         self.assertEqual(sent["items"][0]["contents"], "caf\u00e9 \U0001f600")
 
@@ -140,7 +140,7 @@ class TestUpsertContents(unittest.TestCase):
 class TestDimensionCache(unittest.TestCase):
     def test_zero_dimension_is_not_cached(self):
         api = MagicMock()
-        api.get_index_info_v1_indexes_describe_post.side_effect = [
+        api.describe_index.side_effect = [
             _describe_response(dimension=0),
             _describe_response(dimension=8),
             _describe_response(dimension=8),
@@ -149,12 +149,12 @@ class TestDimensionCache(unittest.TestCase):
         self.assertEqual(index.dimension, 0)
         self.assertEqual(index.dimension, 8)
         self.assertEqual(index.dimension, 8)
-        self.assertEqual(api.get_index_info_v1_indexes_describe_post.call_count, 2)
+        self.assertEqual(api.describe_index.call_count, 2)
 
     def test_load_index_on_empty_auto_dimension_index(self):
         client = Client("http://api.example.com", api_key="k")
         client.api = MagicMock()
-        client.api.get_index_info_v1_indexes_describe_post.side_effect = [
+        client.api.describe_index.side_effect = [
             _describe_response(dimension=0),
             _describe_response(dimension=16),
         ]
@@ -167,7 +167,7 @@ class TestGetterErrors(unittest.TestCase):
         for name in ("dimension", "metric", "n_lists", "metadata_schema", "bm25"):
             with self.subTest(getter=name):
                 api = MagicMock()
-                api.get_index_info_v1_indexes_describe_post.side_effect = _not_found()
+                api.describe_index.side_effect = _not_found()
                 with self.assertRaises(NotFoundError):
                     getattr(_index(api), name)
 
@@ -182,13 +182,13 @@ class TestIsTrained(unittest.TestCase):
         ):
             with self.subTest(expected=expected.__name__):
                 api = MagicMock()
-                api.get_index_info_v1_indexes_describe_post.side_effect = exc
+                api.describe_index.side_effect = exc
                 with self.assertRaises(expected):
                     _index(api).is_trained()
 
     def test_returns_the_reported_status(self):
         api = MagicMock()
-        api.get_index_info_v1_indexes_describe_post.return_value = SimpleNamespace(
+        api.describe_index.return_value = SimpleNamespace(
             dimension=8, metric="euclidean", is_trained=True
         )
         self.assertIs(_index(api).is_trained(), True)
@@ -198,7 +198,7 @@ class TestLoadIndexErrors(unittest.TestCase):
     def test_error_message_names_the_index(self):
         client = Client("http://api.example.com", api_key="k")
         client.api = MagicMock()
-        client.api.get_index_info_v1_indexes_describe_post.side_effect = _not_found()
+        client.api.describe_index.side_effect = _not_found()
         with self.assertRaises(NotFoundError) as ctx:
             client.load_index("my-index", KEY)
         self.assertIn("'my-index'", str(ctx.exception))
@@ -216,9 +216,7 @@ class TestTrain(unittest.TestCase):
     def test_max_memory_is_forwarded(self):
         api = MagicMock()
         _index(api).train(max_memory=512)
-        request = api.train_index_v1_indexes_train_post.call_args.kwargs[
-            "train_request"
-        ]
+        request = api.train_index.call_args.kwargs["train_request"]
         self.assertEqual(request.max_memory, 512)
 
 
@@ -245,7 +243,7 @@ class TestArgumentErrorsAreTyped(unittest.TestCase):
 class TestQueryInclude(unittest.TestCase):
     def _query(self, results, include):
         api = MagicMock()
-        raw = api.query_vectors_v1_vectors_query_post_without_preload_content
+        raw = api.query_vectors_without_preload_content
         raw.return_value = SimpleNamespace(
             status=200, data=json.dumps({"results": results}).encode("utf-8")
         )
@@ -275,7 +273,7 @@ class TestQueryResultShape(unittest.TestCase):
 
     def _query(self, query_vectors, results):
         api = MagicMock()
-        raw = api.query_vectors_v1_vectors_query_post_without_preload_content
+        raw = api.query_vectors_without_preload_content
         raw.return_value = SimpleNamespace(
             status=200, data=json.dumps({"results": results}).encode("utf-8")
         )
@@ -305,8 +303,8 @@ class TestQueryResultShape(unittest.TestCase):
         api = MagicMock()
         item = MagicMock()
         item.to_dict.return_value = {"id": "a"}
-        api.query_vectors_binary_v1_vectors_query_binary_post.return_value = (
-            SimpleNamespace(results=SimpleNamespace(actual_instance=[[item]]))
+        api.query_vectors_binary.return_value = SimpleNamespace(
+            results=SimpleNamespace(actual_instance=[[item]])
         )
         results = _index(api).query_binary(np.zeros((1, 2), dtype=np.float32))
         self.assertEqual(results, [{"id": "a"}])
@@ -459,14 +457,14 @@ class TestHandledErrorsAreQuiet(unittest.TestCase):
         exc.headers = {"server": self.HEADER_VALUE, "X-Request-Id": "req-1"}
         client = Client("http://api.example.com", api_key="k")
         client.api = MagicMock()
-        client.api.get_index_info_v1_indexes_describe_post.side_effect = exc
+        client.api.describe_index.side_effect = exc
         with self.assertRaises(NotFoundError) as ctx:
             client.load_index("missing", KEY)
         return ctx.exception
 
     def _query_missing_index(self):
         api = MagicMock()
-        raw = api.query_vectors_v1_vectors_query_post_without_preload_content
+        raw = api.query_vectors_without_preload_content
         raw.return_value = SimpleNamespace(
             status=404,
             reason="Not Found",

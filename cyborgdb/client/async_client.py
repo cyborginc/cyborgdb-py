@@ -170,7 +170,7 @@ class AsyncClient:
             CyborgDBError: If the list of indexes could not be retrieved.
         """
         try:
-            response = await self.api.list_indexes_v1_indexes_list_get()
+            response = await self.api.list_indexes()
             return response.indexes
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to list indexes")
@@ -281,7 +281,7 @@ class AsyncClient:
                 bm25_b=bm25_b,
             )
 
-            await self.api.create_index_v1_indexes_create_post(
+            await self.api.create_index(
                 create_index_request=request,
                 _headers=self._request_headers(),
             )
@@ -339,7 +339,7 @@ class AsyncClient:
             CyborgDBError: If the health status could not be retrieved.
         """
         try:
-            return await self.api.health_check_v1_health_get()
+            return await self.api.health_check()
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get health status")
             cause = safe_cause(e)
@@ -358,9 +358,7 @@ class AsyncClient:
             CyborgDBError: If the training status could not be retrieved.
         """
         try:
-            response = (
-                await self.api.get_training_status_v1_indexes_training_status_get()
-            )
+            response = await self.api.get_training_status()
             return parse_training_status(response)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get training status")
@@ -385,7 +383,7 @@ class AsyncClient:
             CyborgDBError: If the model list could not be retrieved.
         """
         try:
-            response = await self.api.list_embedding_models_v1_embedding_models_get()
+            response = await self.api.list_embedding_models()
             return parse_embedding_models(response)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to list embedding models")

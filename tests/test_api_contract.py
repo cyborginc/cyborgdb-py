@@ -27,6 +27,7 @@ from cyborgdb.openapi_client.models import (
     IndexOperationRequest,
     ListIDsRequest,
     QueryRequest,
+    QueryRequestQueryVectors,
     TrainRequest,
     UpsertRequest,
 )
@@ -1230,7 +1231,7 @@ class TestSDKConstructionOffline(unittest.TestCase):
         def fake_create(create_index_request, **kwargs):
             captured["req"] = create_index_request
 
-        self.client.api.create_index_v1_indexes_create_post = fake_create
+        self.client.api.create_index = fake_create
 
         index = self.client.create_index(
             index_name="x", index_key=key, kms_name="plain", dimension=8
@@ -1323,7 +1324,10 @@ class TestSDKConstructionOffline(unittest.TestCase):
         to required on any of these, the SDK breaks at runtime, not at type-
         check time."""
         models_and_kwargs = [
-            (QueryRequest, {"index_name": "x", "query_vectors": [0.0]}),
+            (
+                QueryRequest,
+                {"index_name": "x", "query_vectors": QueryRequestQueryVectors([0.0])},
+            ),
             (UpsertRequest, {"index_name": "x", "items": []}),
             (GetRequest, {"index_name": "x", "ids": ["a"]}),
             (DeleteRequest, {"index_name": "x", "ids": ["a"]}),
