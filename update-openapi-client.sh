@@ -32,6 +32,27 @@ else
     exit 1
 fi
 
+# OpenAPI Generator 7.22.0 attaches the wrong description to a property whose
+# schema carries `examples` (embedding_model got the X-Index-Key header's
+# text). Examples don't affect the generated code, so drop them. Keep in
+# step with the same block in the other SDKs' regen scripts.
+SPEC_TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$SPEC_TMP_DIR"' EXIT
+node -e '
+const fs = require("fs");
+const strip = (v) => {
+    if (Array.isArray(v)) return v.map(strip);
+    if (v && typeof v === "object") {
+        const out = {};
+        for (const [k, x] of Object.entries(v)) if (k !== "examples") out[k] = strip(x);
+        return out;
+    }
+    return v;
+};
+fs.writeFileSync(process.argv[2], JSON.stringify(strip(JSON.parse(fs.readFileSync(process.argv[1], "utf8"))), null, 2));
+' "$SPEC" "$SPEC_TMP_DIR/openapi.json"
+SPEC="$SPEC_TMP_DIR/openapi.json"
+
 # Generate the client (will overwrite existing files)
 echo "Generating client with $GENERATOR..."
 "$GENERATOR" generate \
