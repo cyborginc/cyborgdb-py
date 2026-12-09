@@ -21,7 +21,6 @@ import unittest
 import uuid
 
 import numpy as np
-import pytest
 from dotenv import load_dotenv
 
 import cyborgdb
@@ -170,11 +169,6 @@ class TestTrainedIndex(TrainedIndexTestCase):
                 distances = [r["distance"] for r in rows]
                 self.assertEqual(distances, sorted(distances))
 
-    @pytest.mark.xfail(
-        reason="the ceiling error blames top_k alone; the rule is "
-        "top_k * rerank_mult (cyborgdb-core#2113)",
-        strict=True,
-    )
     def test_top_k_times_rerank_mult_ceiling_is_enforced(self):
         # Ticket item 9: nothing anywhere asserted the 10000 ceiling, or that
         # the error names the parameter responsible.
