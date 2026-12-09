@@ -131,9 +131,7 @@ class EncryptedIndex:
         KMS-backed indexes) and refresh the cached immutable fields.
         Raises the raw ``ApiException`` so `Client.load_index` can
         translate it with its own context."""
-        response = self._api.get_index_info_v1_indexes_describe_post(
-            index_operation_request=self._ior()
-        )
+        response = self._api.describe_index(index_operation_request=self._ior())
         if response.dimension:
             self._dimension = response.dimension
         self._metric = response.metric
@@ -256,9 +254,7 @@ class EncryptedIndex:
             CyborgDBError: If the index could not be deleted.
         """
         try:
-            self._api.delete_index_v1_indexes_delete_post(
-                index_operation_request=self._ior()
-            )
+            self._api.delete_index(index_operation_request=self._ior())
             return
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to delete index")
@@ -296,7 +292,7 @@ class EncryptedIndex:
                 ids=ids,
                 include=include,
             )
-            response = self._api.get_vectors_v1_vectors_get_post(
+            response = self._api.get_vectors(
                 get_request=get_request,
                 _headers=self._request_headers(),
             )
@@ -346,7 +342,7 @@ class EncryptedIndex:
                 max_memory=max_memory,
             )
 
-            self._api.train_index_v1_indexes_train_post(train_request=request)
+            self._api.train_index(train_request=request)
             return
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to train index")
@@ -394,7 +390,7 @@ class EncryptedIndex:
             request = build_upsert_request(
                 _models, self._index_name, self._key_to_hex(), arg1, arg2
             )
-            self._api.upsert_vectors_v1_vectors_upsert_post(
+            self._api.upsert_vectors(
                 upsert_request=request,
                 _headers=self._request_headers(),
             )
@@ -440,7 +436,7 @@ class EncryptedIndex:
                 metadata,
                 contents,
             )
-            self._api.upsert_vectors_binary_v1_vectors_upsert_binary_post(
+            self._api.upsert_vectors_binary(
                 binary_upsert_request=request,
                 _headers=self._request_headers(),
             )
@@ -469,9 +465,7 @@ class EncryptedIndex:
             delete_request = DeleteRequest(
                 index_key=self._key_to_hex(), index_name=self._index_name, ids=ids
             )
-            self._api.delete_vectors_v1_vectors_delete_post(
-                delete_request=delete_request
-            )
+            self._api.delete_vectors(delete_request=delete_request)
             return
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to delete items")
@@ -597,11 +591,9 @@ class EncryptedIndex:
 
             # Execute query via REST
             # Get raw response instead of deserialized object
-            raw_response = (
-                self._api.query_vectors_v1_vectors_query_post_without_preload_content(
-                    request=request,
-                    _headers=self._request_headers(),
-                )
+            raw_response = self._api.query_vectors_without_preload_content(
+                query_request=request,
+                _headers=self._request_headers(),
             )
 
             # _without_preload_content skips status validation, so surface
@@ -696,7 +688,7 @@ class EncryptedIndex:
                     window_mult,
                 ),
             )
-            response = self._api.query_vectors_binary_v1_vectors_query_binary_post(
+            response = self._api.query_vectors_binary(
                 binary_query_request=request,
                 _headers=self._request_headers(),
             )
@@ -778,9 +770,7 @@ class EncryptedIndex:
                 text_field_weights,
                 require_all_terms,
             )
-            response = self._api.query_metadata_v1_vectors_query_metadata_post(
-                query_metadata_request=request
-            )
+            response = self._api.query_metadata(query_metadata_request=request)
             return parse_query_metadata_response(response, text)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to query metadata")
@@ -798,9 +788,7 @@ class EncryptedIndex:
             list_ids_request = ListIDsRequest(
                 index_key=self._key_to_hex(), index_name=self._index_name
             )
-            response = self._api.list_ids_v1_vectors_list_ids_post(
-                list_ids_request=list_ids_request
-            )
+            response = self._api.list_ids(list_ids_request=list_ids_request)
 
             return response.ids
         except _TRANSLATED_ERRORS as e:
@@ -819,9 +807,7 @@ class EncryptedIndex:
             CyborgDBError: If the count could not be retrieved.
         """
         try:
-            response = self._api.get_index_size_v1_vectors_num_vectors_post(
-                index_operation_request=self._ior()
-            )
+            response = self._api.num_vectors(index_operation_request=self._ior())
             return response.result
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get the number of vectors")
@@ -836,7 +822,7 @@ class EncryptedIndex:
             A dictionary containing training status information.
         """
         try:
-            response = self._api.get_training_status_v1_indexes_training_status_get()
+            response = self._api.get_training_status()
 
             if self._index_name in response.training_indexes:
                 return True
@@ -880,14 +866,16 @@ class EncryptedIndex:
             ValidationError: If ``permissions`` is invalid.
         """
         # SDK-supplied-KEK indexes: the service needs the index key to
-        # unwrap the root DEK and re-wrap it under the new user's key.
-        # KMS-backed indexes resolve it server-side, so index_key is None.
-        request = CreateUserRequest(
-            permissions=permissions, index_key=self._index_key_hex
-        )
+        # unwrap the root DEK and re-wrap it under the new user's key. It
+        # travels in the X-Index-Key header, as for list_users and
+        # delete_user. KMS-backed indexes resolve it server-side, so the
+        # header is omitted (None).
+        request = CreateUserRequest(permissions=permissions)
         try:
-            response = self._api.create_user_v1_indexes_index_name_users_post(
-                index_name=self._index_name, create_user_request=request
+            response = self._api.create_user(
+                index_name=self._index_name,
+                create_user_request=request,
+                x_index_key=self._index_key_hex,
             )
             return {"user_id": response.user_id, "api_key": response.api_key}
         except _TRANSLATED_ERRORS as e:
@@ -908,7 +896,7 @@ class EncryptedIndex:
             CyborgDBError: If the users could not be listed for another reason.
         """
         try:
-            response = self._api.list_users_v1_indexes_index_name_users_get(
+            response = self._api.list_users(
                 index_name=self._index_name, x_index_key=self._index_key_hex
             )
             return [
@@ -934,7 +922,7 @@ class EncryptedIndex:
             CyborgDBError: If the user could not be deleted.
         """
         try:
-            self._api.delete_user_v1_indexes_index_name_users_user_id_delete(
+            self._api.delete_user(
                 index_name=self._index_name,
                 user_id=user_id,
                 x_index_key=self._index_key_hex,

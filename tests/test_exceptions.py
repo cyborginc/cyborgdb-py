@@ -257,12 +257,13 @@ class TestPydanticTranslation(unittest.TestCase):
             self.assertNotIn("TOP-SECRET-VALUE", error["message"])
 
     def test_values_embedded_by_anyof_validators_are_scrubbed(self):
-        # The generated anyOf validators (Contents) embed the rejected value
-        # inside msg itself, so the scrub must reach into messages.
-        from cyborgdb.openapi_client.models import Contents
+        # The generated anyOf validators (e.g. QueryRequestQueryVectors) embed
+        # the rejected value inside msg itself, so the scrub must reach into
+        # messages.
+        from cyborgdb.openapi_client.models import QueryRequestQueryVectors
 
         try:
-            Contents(4111111111111111)
+            QueryRequestQueryVectors("4111111111111111")
         except pydantic.ValidationError as exc:
             result = translate_api_error(exc, "op failed")
         self.assertNotIn("4111111111111111", str(result))
@@ -290,10 +291,10 @@ class TestPydanticTranslation(unittest.TestCase):
         # A malformed 2xx body can put user field names in loc; the response
         # error must redact them the same way the argument side does.
         from cyborgdb.exceptions import malformed_response_error
-        from cyborgdb.openapi_client.models import IndexInfoResponseModel
+        from cyborgdb.openapi_client.models import IndexInfo
 
         try:
-            IndexInfoResponseModel.model_validate(
+            IndexInfo.model_validate(
                 {
                     "index_name": "i",
                     "is_trained": False,
@@ -350,10 +351,10 @@ class TestPydanticTranslation(unittest.TestCase):
 
     def test_values_containing_the_input_type_delimiter_are_scrubbed(self):
         # A value containing ", input_type=" must not defeat the redaction.
-        from cyborgdb.openapi_client.models import Contents
+        from cyborgdb.openapi_client.models import QueryRequestQueryVectors
 
         try:
-            Contents(["SECRET-A, input_type=x SECRET-B"])
+            QueryRequestQueryVectors(["SECRET-A, input_type=x SECRET-B"])
         except pydantic.ValidationError as exc:
             result = translate_api_error(exc, "op failed")
         for secret in ("SECRET-A", "SECRET-B"):

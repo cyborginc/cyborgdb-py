@@ -104,10 +104,14 @@ class Client:
         # respect_retry_after_header=False: otherwise urllib3 treats a 413/429/503
         # carrying Retry-After as retryable, exhausts status=0 and raises
         # MaxRetryError, discarding the response the caller needs.
+        # redirect=False: urllib3 only strips Authorization/Cookie on a
+        # cross-host redirect, so following one would forward X-API-Key,
+        # X-Index-Key and any index_key body; httpx (async) doesn't follow either.
         self.config.retries = urllib3.util.Retry(
             total=1,
             allowed_methods=None,
             status=0,
+            redirect=False,
             respect_retry_after_header=False,
         )
 
@@ -204,7 +208,7 @@ class Client:
             CyborgDBError: If the list of indexes could not be retrieved.
         """
         try:
-            response = self.api.list_indexes_v1_indexes_list_get()
+            response = self.api.list_indexes()
             return response.indexes
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to list indexes")
@@ -315,7 +319,7 @@ class Client:
                 bm25_b=bm25_b,
             )
 
-            self.api.create_index_v1_indexes_create_post(
+            self.api.create_index(
                 create_index_request=request,
                 _headers=self._request_headers(),
             )
@@ -373,7 +377,7 @@ class Client:
             CyborgDBError: If the health status could not be retrieved.
         """
         try:
-            return self.api.health_check_v1_health_get()
+            return self.api.health_check()
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get health status")
             cause = safe_cause(e)
@@ -392,7 +396,7 @@ class Client:
             CyborgDBError: If the training status could not be retrieved.
         """
         try:
-            response = self.api.get_training_status_v1_indexes_training_status_get()
+            response = self.api.get_training_status()
             return parse_training_status(response)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get training status")
@@ -417,7 +421,7 @@ class Client:
             CyborgDBError: If the model list could not be retrieved.
         """
         try:
-            response = self.api.list_embedding_models_v1_embedding_models_get()
+            response = self.api.list_embedding_models()
             return parse_embedding_models(response)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to list embedding models")

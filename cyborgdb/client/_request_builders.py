@@ -209,9 +209,7 @@ def build_upsert_request(
                 item["vector"] = _float32_list(item_dict["vector"])
 
             if "contents" in item_dict:
-                item["contents"] = models.Contents(
-                    _encode_contents(item_dict["contents"])
-                )
+                item["contents"] = _encode_contents(item_dict["contents"])
 
             if "metadata" in item_dict:
                 item["metadata"] = coerce_datetimes(item_dict["metadata"])
@@ -236,22 +234,17 @@ def _wrap_binary_contents(
     models,
     contents: Optional[List[Optional[Union[str, bytes, bytearray]]]],
 ):
-    """Wrap per-item contents in the generated anyOf model, decoding bytes
-    the same way ``upsert()`` does on the JSON path.
+    """Encode per-item contents as UTF-8 text, the same way ``upsert()``
+    does on the JSON path.
 
-    ``None`` becomes ``""`` rather than staying ``None``: the generated
-    ``BinaryVectorBatch.to_dict()`` drops ``None`` entries, which would shift
-    every later item's contents onto the wrong id. The service treats empty
-    contents as absent, so the stored result is the same.
+    ``None`` becomes ``""`` rather than staying ``None``, so the list stays
+    aligned with ``ids`` however the serializer treats null entries. The
+    service treats empty contents as absent, so the stored result is the
+    same.
     """
     if contents is None:
         return None
-    return [
-        models.BinaryVectorBatchContentsInner(
-            "" if value is None else _encode_contents(value)
-        )
-        for value in contents
-    ]
+    return ["" if value is None else _encode_contents(value) for value in contents]
 
 
 def build_binary_upsert_request(
@@ -384,7 +377,7 @@ def build_query_request(
     rerank_mult: Optional[int],
     hybrid_kwargs: Dict[str, Any],
 ):
-    """Assemble the JSON ``Request`` for ``query``.
+    """Assemble the JSON ``QueryRequest`` for ``query``.
 
     ``query_vectors`` is a flat list (single query), a list of vectors (batch),
     or None (content-based query). Numpy input is routed to the binary endpoint
@@ -408,32 +401,37 @@ def build_query_request(
         else:
             raise ValidationError("Invalid type for `query_vectors`")
 
+    # The generated model accepts neither (both fields are optional), so
+    # reject it here rather than send a request the service can't answer.
+    # Pure BM25 search is query_metadata(text=...).
+    if vector_list is None and query_contents is None:
+        raise ValidationError("query requires query_vectors or query_contents")
+
+    # One request model covers single and batch queries: query_vectors is
+    # an anyOf(List[float], List[List[float]]) wrapper.
     query_kwargs = {
         "index_key": index_key_hex,
         "index_name": index_name,
-        "query_vectors": vector_list,
+        "query_vectors": (
+            models.QueryRequestQueryVectors(vector_list)
+            if vector_list is not None
+            else None
+        ),
     }
-    if is_single_query or query_contents is not None:
-        if query_contents is not None:
-            query_kwargs["query_contents"] = query_contents
-        query_kwargs.update(
-            _query_options(top_k, n_probes, filters, include, greedy, rerank_mult)
-        )
-        query_kwargs.update(hybrid_kwargs)
-        query_request = models.QueryRequest(**query_kwargs)
-    else:
-        query_kwargs.update(
-            _query_options(top_k, n_probes, filters, include, greedy, rerank_mult)
-        )
-        query_kwargs.update(hybrid_kwargs)
-        query_request = models.BatchQueryRequest(**query_kwargs)
+    if query_contents is not None:
+        query_kwargs["query_contents"] = query_contents
+    query_kwargs.update(
+        _query_options(top_k, n_probes, filters, include, greedy, rerank_mult)
+    )
+    query_kwargs.update(hybrid_kwargs)
+    query_request = models.QueryRequest(**query_kwargs)
 
     single_query = (
         is_single_query
         or query_contents is not None
         or (vector_list is not None and len(vector_list) == 1)
     )
-    return models.Request(query_request), single_query
+    return query_request, single_query
 
 
 def _parse_query_item(
@@ -583,7 +581,9 @@ def build_query_metadata_request(
         "top_k": top_k,
         # order_by is an anyOf(str, {field: 1|-1}); after the normalization
         # above it is always a field name, so wrap the string.
-        "order_by": models.OrderBy(order_by) if order_by is not None else None,
+        "order_by": models.QueryMetadataRequestOrderBy(order_by)
+        if order_by is not None
+        else None,
         "ascending": ascending,
     }
     for key, value in {

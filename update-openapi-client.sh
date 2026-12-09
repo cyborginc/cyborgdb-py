@@ -6,7 +6,7 @@
 set -e  # Exit on any error
 
 # The spec's source of truth is cyborgdb-service; pass a path to override.
-SPEC="${1:-../cyborgdb-service/openapi.json}"
+SPEC="${1:-../cyborgdb-service/openapi/openapi.json}"
 
 echo "Updating OpenAPI Client from $SPEC..."
 
@@ -31,6 +31,30 @@ else
     echo "    brew install openapi-generator"
     exit 1
 fi
+
+# OpenAPI Generator 7.22.0 attaches the wrong description to a property whose
+# schema carries `examples` (embedding_model got the X-Index-Key header's
+# text). Examples don't affect the generated code, so drop them. The other
+# SDKs' regen scripts drop them the same way; this one uses python3, not node,
+# because the brew generator (Java) needs no Node.js.
+SPEC_TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$SPEC_TMP_DIR"' EXIT
+python3 -I -c '
+import json, sys
+
+def strip(v):
+    if isinstance(v, list):
+        return [strip(x) for x in v]
+    if isinstance(v, dict):
+        return {k: strip(x) for k, x in v.items() if k != "examples"}
+    return v
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    spec = json.load(f)
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump(strip(spec), f, indent=2, ensure_ascii=False)
+' "$SPEC" "$SPEC_TMP_DIR/openapi.json"
+SPEC="$SPEC_TMP_DIR/openapi.json"
 
 # Generate the client (will overwrite existing files)
 echo "Generating client with $GENERATOR..."
