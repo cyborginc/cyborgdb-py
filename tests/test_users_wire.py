@@ -114,3 +114,51 @@ def test_async_sdk_create_user_passes_the_key_as_x_index_key(key, header):
     kwargs = api.create_user.call_args.kwargs
     assert kwargs["x_index_key"] == header
     assert kwargs["create_user_request"].to_dict() == {"permissions": ["read"]}
+
+
+def test_sync_client_does_not_follow_redirects_with_the_key():
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from cyborgdb import Client
+    from cyborgdb.openapi_client.exceptions import ApiException
+
+    seen = []
+
+    class Target(BaseHTTPRequestHandler):
+        def do_POST(self):
+            seen.append(dict(self.headers))
+            self.send_response(200)
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    target = HTTPServer(("127.0.0.1", 0), Target)
+
+    class Origin(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.send_response(307)
+            self.send_header(
+                "Location", f"http://localhost:{target.server_port}{self.path}"
+            )
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    origin = HTTPServer(("127.0.0.1", 0), Origin)
+    for server in (origin, target):
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        client = Client(f"http://127.0.0.1:{origin.server_port}", api_key="k")
+        with pytest.raises(ApiException) as err:
+            client.api.create_user(
+                "idx", CreateUserRequest(permissions=["read"]), x_index_key=KEY_HEX
+            )
+        assert err.value.status == 307
+        assert seen == []
+    finally:
+        origin.shutdown()
+        target.shutdown()

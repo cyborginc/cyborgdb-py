@@ -104,10 +104,14 @@ class Client:
         # respect_retry_after_header=False: otherwise urllib3 treats a 413/429/503
         # carrying Retry-After as retryable, exhausts status=0 and raises
         # MaxRetryError, discarding the response the caller needs.
+        # redirect=False: urllib3 only strips Authorization/Cookie on a
+        # cross-host redirect, so following one would forward X-API-Key,
+        # X-Index-Key and any index_key body; httpx (async) doesn't follow either.
         self.config.retries = urllib3.util.Retry(
             total=1,
             allowed_methods=None,
             status=0,
+            redirect=False,
             respect_retry_after_header=False,
         )
 

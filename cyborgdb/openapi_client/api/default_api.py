@@ -2465,7 +2465,7 @@ class DefaultApi:
     ) -> Dict[str, str]:
         """Health check endpoint
 
-        Check if the API is running.
+        Check if the API is running.  Always 200 while the service is serving. Every value is a string:    * `status`, `api_version` and `version`.   * `kms`: `ok`, `degraded` while a KMS slot's provider is not answering (its     requests get 503 until a probe after the cooldown succeeds), or `disabled`     when no KMS registry is configured.   * `kms_degraded_slots`: how many slots are degraded; only while `kms` is `degraded`.   * `kms_last_failure`: when a KMS provider last failed to answer (RFC 3339, UTC);     present once any has.  The status stays 200 when KMS is degraded: restarting the service would not fix the provider. Alert on `kms` instead.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2528,7 +2528,7 @@ class DefaultApi:
     ) -> ApiResponse[Dict[str, str]]:
         """Health check endpoint
 
-        Check if the API is running.
+        Check if the API is running.  Always 200 while the service is serving. Every value is a string:    * `status`, `api_version` and `version`.   * `kms`: `ok`, `degraded` while a KMS slot's provider is not answering (its     requests get 503 until a probe after the cooldown succeeds), or `disabled`     when no KMS registry is configured.   * `kms_degraded_slots`: how many slots are degraded; only while `kms` is `degraded`.   * `kms_last_failure`: when a KMS provider last failed to answer (RFC 3339, UTC);     present once any has.  The status stays 200 when KMS is degraded: restarting the service would not fix the provider. Alert on `kms` instead.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
@@ -2591,7 +2591,7 @@ class DefaultApi:
     ) -> RESTResponseType:
         """Health check endpoint
 
-        Check if the API is running.
+        Check if the API is running.  Always 200 while the service is serving. Every value is a string:    * `status`, `api_version` and `version`.   * `kms`: `ok`, `degraded` while a KMS slot's provider is not answering (its     requests get 503 until a probe after the cooldown succeeds), or `disabled`     when no KMS registry is configured.   * `kms_degraded_slots`: how many slots are degraded; only while `kms` is `degraded`.   * `kms_last_failure`: when a KMS provider last failed to answer (RFC 3339, UTC);     present once any has.  The status stays 200 when KMS is degraded: restarting the service would not fix the provider. Alert on `kms` instead.
 
         :param _request_timeout: timeout setting for this request. If one
                                  number provided, it will be total request
