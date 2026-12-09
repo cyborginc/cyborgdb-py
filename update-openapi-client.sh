@@ -34,22 +34,25 @@ fi
 
 # OpenAPI Generator 7.22.0 attaches the wrong description to a property whose
 # schema carries `examples` (embedding_model got the X-Index-Key header's
-# text). Examples don't affect the generated code, so drop them. Keep in
-# step with the same block in the other SDKs' regen scripts.
+# text). Examples don't affect the generated code, so drop them. The other
+# SDKs' regen scripts drop them the same way; this one uses python3, not node,
+# because the brew generator (Java) needs no Node.js.
 SPEC_TMP_DIR=$(mktemp -d)
 trap 'rm -rf "$SPEC_TMP_DIR"' EXIT
-node -e '
-const fs = require("fs");
-const strip = (v) => {
-    if (Array.isArray(v)) return v.map(strip);
-    if (v && typeof v === "object") {
-        const out = {};
-        for (const [k, x] of Object.entries(v)) if (k !== "examples") out[k] = strip(x);
-        return out;
-    }
-    return v;
-};
-fs.writeFileSync(process.argv[2], JSON.stringify(strip(JSON.parse(fs.readFileSync(process.argv[1], "utf8"))), null, 2));
+python3 -I -c '
+import json, sys
+
+def strip(v):
+    if isinstance(v, list):
+        return [strip(x) for x in v]
+    if isinstance(v, dict):
+        return {k: strip(x) for k, x in v.items() if k != "examples"}
+    return v
+
+with open(sys.argv[1], encoding="utf-8") as f:
+    spec = json.load(f)
+with open(sys.argv[2], "w", encoding="utf-8") as f:
+    json.dump(strip(spec), f, indent=2, ensure_ascii=False)
 ' "$SPEC" "$SPEC_TMP_DIR/openapi.json"
 SPEC="$SPEC_TMP_DIR/openapi.json"
 

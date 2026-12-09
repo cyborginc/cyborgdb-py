@@ -138,9 +138,12 @@ def test_sync_client_does_not_follow_redirects_with_the_key():
 
     class Origin(BaseHTTPRequestHandler):
         def do_POST(self):
+            # A fixed target, not built from the request path, as in the Go and
+            # JS redirect tests.
             self.send_response(307)
             self.send_header(
-                "Location", f"http://localhost:{target.server_port}{self.path}"
+                "Location",
+                f"http://localhost:{target.server_port}/v1/indexes/idx/users",
             )
             self.send_header("Content-Length", "0")
             self.end_headers()
