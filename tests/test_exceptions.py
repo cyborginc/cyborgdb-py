@@ -273,12 +273,12 @@ class TestPydanticTranslation(unittest.TestCase):
     def test_user_supplied_dict_keys_are_redacted_from_fields(self):
         # metadata_schema keys are user data and must not reach loc-derived
         # fields; the model's own field names stay.
-        from cyborgdb.openapi_client.models import CreateIndexRequest
+        from cyborgdb.openapi_client.models import CreateCollectionRequest
 
         try:
-            CreateIndexRequest(
-                index_name="i",
-                index_key="00" * 32,
+            CreateCollectionRequest(
+                collection_name="i",
+                encryption_key="00" * 32,
                 metadata_schema={"SECRET-FIELD": {"filterable": object()}},
             )
         except pydantic.ValidationError as exc:
@@ -291,10 +291,10 @@ class TestPydanticTranslation(unittest.TestCase):
         # A malformed 2xx body can put user field names in loc; the response
         # error must redact them the same way the argument side does.
         from cyborgdb.exceptions import malformed_response_error
-        from cyborgdb.openapi_client.models import IndexInfo
+        from cyborgdb.openapi_client.models import CollectionInfo
 
         try:
-            IndexInfo.model_validate(
+            CollectionInfo.model_validate(
                 {
                     "index_name": "i",
                     "is_trained": False,

@@ -1,4 +1,4 @@
-"""Integration tests for AsyncClient / AsyncEncryptedIndex against a running
+"""Integration tests for AsyncClient / AsyncCollection against a running
 service at CYBORGDB_BASE_URL (default http://localhost:8000), like the sync
 e2e suites.
 
@@ -16,7 +16,7 @@ import pytest
 import pytest_asyncio
 from dotenv import load_dotenv
 
-from cyborgdb import AsyncClient, AsyncEncryptedIndex
+from cyborgdb import AsyncClient, AsyncCollection
 from cyborgdb.exceptions import AuthenticationError, NotFoundError
 
 load_dotenv(".env.local")
@@ -80,12 +80,12 @@ async def client():
 async def index(client):
     name = f"test_async_{uuid.uuid4().hex[:12]}"
     key = AsyncClient.generate_key()
-    index = await client.create_index(
+    index = await client.create_collection(
         name, key, dimension=DIMENSION, metric="euclidean"
     )
     yield index
     try:
-        await index.delete_index()
+        await index.delete_collection()
     except Exception:
         pass
 
@@ -125,11 +125,11 @@ class TestRoundTrip:
         await wait_until_gone(index, ["item_7"])
         assert "item_7" not in await index.list_ids()
 
-        name = index.index_name
-        await index.delete_index()
-        assert name not in await client.list_indexes()
+        name = index.collection_name
+        await index.delete_collection()
+        assert name not in await client.list_collections()
         with pytest.raises(NotFoundError):
-            await client.load_index(name, index._index_key)
+            await client.load_collection(name, index._encryption_key)
 
     async def test_dict_upsert_with_metadata_and_contents(self, index):
         vectors = _vectors(3, seed=1)
@@ -138,11 +138,11 @@ class TestRoundTrip:
                 {
                     "id": "doc1",
                     "vector": vectors[0],
-                    "contents": "hello world",
+                    "document": "hello world",
                     "metadata": {"category": "greeting", "n": 1},
                 },
                 {"id": "doc2", "vector": vectors[1], "metadata": {"category": "other"}},
-                {"id": "doc3", "vector": vectors[2].tolist(), "contents": b"\x00\x01"},
+                {"id": "doc3", "vector": vectors[2].tolist(), "document": b"\x00\x01"},
             ]
         )
         await wait_for_ids(index, ["doc1", "doc2", "doc3"])
@@ -157,13 +157,13 @@ class TestRoundTrip:
         assert results[0]["metadata"]["category"] == "greeting"
 
         got = await index.get(["doc1"])
-        assert got[0]["contents"] == "hello world"
+        assert got[0]["document"] == "hello world"
         assert got[0]["metadata"] == {"category": "greeting", "n": 1}
 
 
 class TestDescriptors:
     async def test_descriptor_methods_report_index_configuration(self, client, index):
-        assert index.index_name.startswith("test_async_")
+        assert index.collection_name.startswith("test_async_")
         assert await index.dimension() == DIMENSION
         assert await index.metric() == "euclidean"
         assert await index.n_lists() == 1
@@ -172,14 +172,16 @@ class TestDescriptors:
         assert await index.is_trained() is False
         assert await index.is_training() is False
 
-        loaded = await client.load_index(index.index_name, index._index_key)
-        assert isinstance(loaded, AsyncEncryptedIndex)
+        loaded = await client.load_collection(
+            index.collection_name, index._encryption_key
+        )
+        assert isinstance(loaded, AsyncCollection)
         assert await loaded.dimension() == DIMENSION
         assert await loaded.metric() == "euclidean"
 
     async def test_metadata_schema_and_bm25_round_trip(self, client):
         name = f"test_async_schema_{uuid.uuid4().hex[:12]}"
-        index = await client.create_index(
+        index = await client.create_collection(
             name,
             AsyncClient.generate_key(),
             dimension=DIMENSION,
@@ -201,7 +203,7 @@ class TestDescriptors:
             assert bm25["k1"] == pytest.approx(1.5)
             assert bm25["b"] == pytest.approx(0.75)
         finally:
-            await index.delete_index()
+            await index.delete_collection()
 
 
 class TestConcurrency:
@@ -263,5 +265,5 @@ class TestAuthentication:
     async def test_wrong_api_key_raises_authentication_error(self):
         async with AsyncClient(BASE_URL, api_key="WRONG_KEY") as client:
             with pytest.raises(AuthenticationError) as ctx:
-                await client.list_indexes()
+                await client.list_collections()
         assert ctx.value.status_code in (401, 403)

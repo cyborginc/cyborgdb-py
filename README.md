@@ -22,9 +22,9 @@ This SDK talks to `cyborgdb-service`, which you self-host alongside your app. Th
 - **Encryption-in-use**: Search runs over ciphertext; only the final top-k candidates are decrypted, transiently, in the service to rerank
 - **Encrypted ANN**: Disk-backed encrypted DiskIVF index ([benchmarks](https://www.cyborg.co/performance))
 - **Filters on encrypted metadata**: Combine vector similarity with equality and range predicates in a single request
-- **BYOK / HYOK**: Wrap per-index keys with AWS KMS or AWS Secrets Manager, or hold the key client-side — you control the key material
-- **Per-tenant key isolation**: Per-index, per-user keys with cryptographic RBAC; revoke a user and their keys are erased
-- **Pythonic API**: Familiar client/index interface that integrates with existing Python AI workflows
+- **BYOK / HYOK**: Wrap per-collection keys with AWS KMS or AWS Secrets Manager, or hold the key client-side — you control the key material
+- **Per-tenant key isolation**: Per-collection, per-user keys with cryptographic RBAC; revoke a user and their keys are erased
+- **Pythonic API**: Familiar client/collection interface that integrates with existing Python AI workflows
 
 ## Getting Started
 
@@ -50,7 +50,7 @@ pip install cyborgdb-service
 pip install cyborgdb
 ```
 
-### Index and query vectors
+### Store and query vectors
 
 ```python
 from cyborgdb import Client
@@ -60,32 +60,34 @@ client = Client(
 )  # api_key optional; only if the service was started with one
 
 # Generate a 32-byte encryption key
-index_key = client.generate_key()
+encryption_key = client.generate_key()
 
-# Create an encrypted index
-index = client.create_index(index_name="my-index", index_key=index_key)
+# Create an encrypted collection
+collection = client.create_collection(
+    collection_name="my-collection", encryption_key=encryption_key
+)
 
 # Add encrypted vector items
 items = [
     {
         "id": "doc1",
         "vector": [0.1] * 128,  # Replace with real embeddings
-        "contents": "Hello world!",
+        "document": "Hello world!",
         "metadata": {"category": "greeting", "language": "en"},
     },
     {
         "id": "doc2",
         "vector": [0.1] * 128,  # Replace with real embeddings
-        "contents": "Bonjour le monde!",
+        "document": "Bonjour le monde!",
         "metadata": {"category": "greeting", "language": "fr"},
     },
 ]
 
-index.upsert(items)
+collection.upsert(items)
 
-# Query the encrypted index
+# Query the encrypted collection
 query_vector = [0.2] * 128  # 128 dimensions
-results = index.query(query_vectors=query_vector, top_k=5)
+results = collection.query(query_vectors=query_vector, top_k=5)
 
 # Print the results
 for result in results:
@@ -99,7 +101,7 @@ for result in results:
 # Search with multiple query vectors simultaneously
 query_vectors = [[0.1] * 128, [0.2] * 128]
 
-batch_results = index.query(query_vectors=query_vectors, top_k=5)
+batch_results = collection.query(query_vectors=query_vectors, top_k=5)
 
 # Print the results (batch queries return list of lists)
 for i, query_results in enumerate(batch_results):
@@ -119,7 +121,7 @@ for i, query_results in enumerate(batch_results):
 ```python
 # Search with metadata filters
 query_vector = [0.1] * 128
-results = index.query(
+results = collection.query(
     query_vectors=query_vector,
     top_k=10,
     n_probes=1,
@@ -144,79 +146,82 @@ generates the data encryption key, wraps it under the named KMS slot, and
 persists the envelope — the SDK never sees or holds the key.
 
 ```python
-# Create a KMS-backed index — no index_key from the SDK side.
+# Create a KMS-backed collection — no encryption_key from the SDK side.
 # 'vendor-kms-slot' must match an entry in the service's cyborgdb.yaml.
-index = client.create_index(
-    index_name="kms-backed-index",
+collection = client.create_collection(
+    collection_name="kms-backed-collection",
     kms_name="vendor-kms-slot",
     dimension=128,
     metric="euclidean",
 )
 
-# Reopening the index later doesn't require a key either; the service
-# resolves the data key from the index's stored KMS envelope.
-loaded = client.load_index(index_name="kms-backed-index")
+# Reopening the collection later doesn't require a key either; the service
+# resolves the data key from the collection's stored KMS envelope.
+loaded = client.load_collection(collection_name="kms-backed-collection")
 loaded.upsert(items)
 ```
 
-Alternatively, the SDK can supply the key itself — pass `index_key` and omit
-`kms_name`. This is the no-KMS path, which the service records internally as
-`provider: none`:
+Alternatively, the SDK can supply the key itself — pass `encryption_key` and
+omit `kms_name`. This is the no-KMS path, which the service records internally
+as `provider: none`:
 
 ```python
-index = client.create_index(
-    index_name="sdk-keyed-index",
-    index_key=index_key,
+collection = client.create_collection(
+    collection_name="sdk-keyed-collection",
+    encryption_key=encryption_key,
     dimension=128,
 )
 ```
 
-Supply **exactly one** of `index_key` / `kms_name` — passing both is rejected
+Supply **exactly one** of `encryption_key` / `kms_name` — passing both is rejected
 by the service with a 400, since the named slot already determines the key
 source.
 
 ### Control access with per-user keys
 
 When the service runs with a root admin key (`CYBORGDB_ROOT_API_KEY`) set, RBAC
-is enabled. The root can mint **per-user API keys** scoped to a single index,
+is enabled. The root can mint **per-user API keys** scoped to a single collection,
 each with a `read` / `write` permission set. Permissions are enforced
 *cryptographically*: a user's wrapped data-encryption keys **are** their
 permission set. A read-only user cannot decrypt for a write operation;
 revoking a user erases their keys.
 
 ```python
-# Admin (root) client: mint users on an existing index.
+# Admin (root) client: mint users on an existing collection.
 admin = Client(base_url, api_key=SERVICE_ROOT_KEY)
-index = admin.load_index(index_name="kms-backed-index")  # KMS-backed (see BYOK)
+collection = admin.load_collection(
+    collection_name="kms-backed-collection"
+)  # KMS-backed (see BYOK)
 
-reader = index.create_user(permissions=["read"])
-writer = index.create_user(permissions=["read", "write"])
+reader = collection.create_user(permissions=["read"])
+writer = collection.create_user(permissions=["read", "write"])
 # Each returns {'user_id': '<hex>', 'api_key': 'cdbk_...'} — the api_key is
 # shown ONCE and never stored by the service. Hand it to the user securely.
 
-index.list_users()  # [{'user_id': ..., 'permissions': [...]}, ...]
-index.delete_user(reader["user_id"])  # revoke; the key stops working immediately
+collection.list_users()  # [{'user_id': ..., 'permissions': [...]}, ...]
+collection.delete_user(reader["user_id"])  # revoke; the key stops working immediately
 ```
 
-A user authenticates with their `cdbk_` key and needs no index key of their own
-— they load the index by name and the service resolves its key:
+A user authenticates with their `cdbk_` key and needs no encryption key of their
+own — they load the collection by name and the service resolves its key:
 
 ```python
 user = Client(base_url, api_key=reader["api_key"])
-idx = user.load_index(index_name="kms-backed-index")  # no index_key
-idx.query(query_vectors=[...], top_k=5)  # allowed for 'read'
-idx.upsert(items)  # raises ValueError for read-only users
+coll = user.load_collection(collection_name="kms-backed-collection")  # no key
+coll.query(query_vectors=[...], top_k=5)  # allowed for 'read'
+coll.upsert(items)  # raises ValueError for read-only users
 ```
 
-> User keys resolve the index key server-side, so they work against
-> **KMS-backed** indexes. SDK-supplied-key indexes (`provider: none`) have no
-> server-side key for the service to resolve on a user's behalf. See the
+> User keys resolve the encryption key server-side, so they work against
+> **KMS-backed** collections. A collection created with an SDK-supplied
+> `encryption_key` (`provider: none`) has no server-side key for the service to
+> resolve on a user's behalf. See the
 > service's `rbac.md` for the full design.
 
 ### Async usage
 
-`AsyncClient` and `AsyncEncryptedIndex` are native asyncio counterparts of
-`Client` and `EncryptedIndex`, backed by `httpx`. Every method that talks to the
+`AsyncClient` and `AsyncCollection` are native asyncio counterparts of
+`Client` and `Collection`, backed by `httpx`. Every method that talks to the
 service has the same name, parameters and return value as the sync version and
 is awaited:
 
@@ -230,16 +235,18 @@ async def main():
     # The client owns a connection pool; `async with` closes it on exit
     # (or call `await client.close()` yourself).
     async with AsyncClient(base_url, api_key=api_key) as client:
-        index = await client.load_index(index_name="my-index", index_key=index_key)
+        collection = await client.load_collection(
+            collection_name="my-collection", encryption_key=encryption_key
+        )
 
-        results = await index.query(query_vectors=np.random.rand(128), top_k=5)
+        results = await collection.query(query_vectors=np.random.rand(128), top_k=5)
         for r in results:
             print(f"ID: {r['id']}, Distance: {r['distance']:.4f}")
 
         # Independent calls run concurrently on one connection pool.
         batches = await asyncio.gather(
-            index.query(query_vectors=np.random.rand(128), top_k=5),
-            index.query(query_vectors=np.random.rand(128), top_k=5),
+            collection.query(query_vectors=np.random.rand(128), top_k=5),
+            collection.query(query_vectors=np.random.rand(128), top_k=5),
         )
 
 
@@ -247,19 +254,41 @@ asyncio.run(main())
 ```
 
 One difference: the describe-backed attributes that are properties on
-`EncryptedIndex` are **async methods** on `AsyncEncryptedIndex`, because a
-property cannot be awaited. `index_name` needs no request and stays a property.
+`Collection` are **async methods** on `AsyncCollection`, because a property
+cannot be awaited. `collection_name` needs no request and stays a property.
 
 ```python
-index.dimension  # sync: property
-await index.dimension()  # async: method; same for metric, n_lists,
+collection.dimension  # sync: property
+await collection.dimension()  # async: method; same for metric, n_lists,
 # metadata_schema and bm25
-index.index_name  # plain property on both
+collection.collection_name  # plain property on both
 ```
 
-Index handles share the client's connection pool, so close the client once
-when you are done with all of its indexes. See `examples/fastapi_example.py`
-for opening a client and index in a FastAPI lifespan.
+Collection handles share the client's connection pool, so close the client once
+when you are done with all of its collections. See `examples/fastapi_example.py`
+for opening a client and collection in a FastAPI lifespan.
+
+### Names renamed in v0.19
+
+v0.19 renames indexes to collections, the index key to the encryption key, and
+an item's contents to its document. The old names still work and raise a
+`DeprecationWarning` naming the replacement; they will be removed in a future
+release. Passing an old name together with its new one is a `ValidationError`.
+
+| Old name | New name |
+| --- | --- |
+| `create_index`, `load_index`, `list_indexes` | `create_collection`, `load_collection`, `list_collections` |
+| `EncryptedIndex`, `AsyncEncryptedIndex` | `Collection`, `AsyncCollection` |
+| `index_name`, `index_key` | `collection_name`, `encryption_key` |
+| `delete_index()` | `delete_collection()` |
+| item key `"contents"`, `include=["contents"]` | `"document"`, `include=["document"]` |
+| `upsert_binary(contents=...)` | `upsert_binary(documents=...)` |
+| `query(query_contents=...)` | `query(query_document=...)` |
+
+Results keep the old keys alongside the new ones for now: `get()` items carry
+`contents` next to `document`, `describe()` carries `index_name` next to
+`collection_name`, and `get_training_status()` carries `training_indexes` and
+`queued_indexes` next to `training_collections` and `queued_collections`.
 
 ### Logging
 

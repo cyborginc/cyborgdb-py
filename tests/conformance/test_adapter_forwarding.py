@@ -104,13 +104,13 @@ def fake_cyborgdb(log, index):
         def construct(*args, **kwargs):
             log.append((class_name, args, kwargs))
             returns = {
-                "create_index": index,
-                "load_index": index,
-                "list_indexes": [],
+                "create_collection": index,
+                "load_collection": index,
+                "list_collections": [],
                 "get_health": {"status": "healthy"},
                 "get_training_status": {
+                    "training_collections": [],
                     "training_indexes": [],
-                    "retrain_threshold": 65536,
                 },
                 "list_embedding_models": [
                     {"name": "m", "dimension": 384, "max_seq_length": 256}
@@ -198,7 +198,7 @@ FORWARDING_CASES = [
         ("http://x",),
         {"api_key": ""},
     ),
-    ("client.list_indexes", {"client": "c0"}, "client.list_indexes", (), {}),
+    ("client.list_indexes", {"client": "c0"}, "client.list_collections", (), {}),
     ("client.health", {"client": "c0"}, "client.get_health", (), {}),
     ("client.training_status", {"client": "c0"}, "client.get_training_status", (), {}),
     (
@@ -211,7 +211,7 @@ FORWARDING_CASES = [
     (
         "client.create_index",
         {"client": "c0", "as": "i1", "name": "n"},
-        "client.create_index",
+        "client.create_collection",
         ("n",),
         {},
     ),
@@ -228,10 +228,10 @@ FORWARDING_CASES = [
             "text_fields": [],
             "bm25_k1": 0.0,
         },
-        "client.create_index",
+        "client.create_collection",
         ("",),
         {
-            "index_key": bytes(range(32)),
+            "encryption_key": bytes(range(32)),
             "dimension": 0,
             "metric": None,
             "metadata_schema": {},
@@ -242,27 +242,34 @@ FORWARDING_CASES = [
     (
         "client.create_index",
         {"client": "c0", "as": "i1", "name": "n", "kms_name": "slot"},
-        "client.create_index",
+        "client.create_collection",
         ("n",),
         {"kms_name": "slot"},
     ),
     (
         "client.load_index",
         {"client": "c0", "as": "i1", "name": "n"},
-        "client.load_index",
+        "client.load_collection",
         ("n",),
         {},
     ),
     (
         "client.load_index",
         {"client": "c0", "as": "i1", "name": "n", "key": KEY},
-        "client.load_index",
+        "client.load_collection",
         ("n",),
-        {"index_key": bytes(range(32))},
+        {"encryption_key": bytes(range(32))},
     ),
-    ("index.delete_index", {}, "index.delete_index", (), {}),
+    ("index.delete_index", {}, "index.delete_collection", (), {}),
     ("index.get", {"ids": ["a"]}, "index.get", (["a"],), {}),
     ("index.get", {"ids": [], "include": []}, "index.get", ([],), {"include": []}),
+    (
+        "index.get",
+        {"ids": ["a"], "include": ["vector", "contents"]},
+        "index.get",
+        (["a"],),
+        {"include": ["vector", "document"]},
+    ),
     ("index.delete", {"ids": []}, "index.delete", ([],), {}),
     ("index.list_ids", {}, "index.list_ids", (), {}),
     ("index.describe", {}, "index.describe", (), {}),
@@ -358,7 +365,7 @@ def test_json_query_forwards_options_as_given(variant, monkeypatch):
 
 def test_json_query_omitted_options_stay_omitted(json_harness):
     json_harness.call("index.query", {"index": "i0", "contents": "hello"})
-    assert json_harness.only_call("index.query") == ((), {"query_contents": "hello"})
+    assert json_harness.only_call("index.query") == ((), {"query_document": "hello"})
 
 
 def test_binary_query_forwards_options_as_given(binary_harness):
@@ -421,7 +428,7 @@ def test_unknown_variant_exits(monkeypatch):
 # ---------- batch shapes ----------
 
 
-def test_json_upsert_forwards_items_unchanged(json_harness):
+def test_json_upsert_forwards_items_with_contents_as_document(json_harness):
     items = [
         {"id": "a", "vector": {"$f32": [1, 2]}, "contents": {"$bytes": "aGk="}},
         {"id": "b", "vector": {"$f32": [1]}, "metadata": {"m": None}},
@@ -431,7 +438,7 @@ def test_json_upsert_forwards_items_unchanged(json_harness):
     assert json_harness.only_call("index.upsert") == (
         (
             [
-                {"id": "a", "vector": [1, 2], "contents": b"hi"},
+                {"id": "a", "vector": [1, 2], "document": b"hi"},
                 {"id": "b", "vector": [1], "metadata": {"m": None}},
                 {"vector": []},
             ],
@@ -537,7 +544,7 @@ def test_binary_upsert_items_become_columns(binary_harness):
     args, kwargs = binary_harness.only_call("index.upsert_binary")
     assert args[0] == ["a", "b"]
     np.testing.assert_array_equal(args[1], [[1, 2], [3, 4]])
-    assert kwargs == {"contents": ["text", None]}
+    assert kwargs == {"documents": ["text", None]}
 
 
 @pytest.mark.parametrize(
@@ -641,9 +648,16 @@ def test_query_encodes_float_specials(json_harness):
 
 
 def test_get_encodes_vector_contents_and_metadata(json_harness):
+    # The SDK returns the text as `document` and again as `contents`.
     json_harness.index._returns["get"] = [
-        {"id": "a", "vector": [1.0, 2.0], "contents": "hi", "metadata": '{"k": 1}'},
-        {"id": "b", "contents": b"\x00", "metadata": {"k": 2}},
+        {
+            "id": "a",
+            "vector": [1.0, 2.0],
+            "document": "hi",
+            "contents": "hi",
+            "metadata": '{"k": 1}',
+        },
+        {"id": "b", "document": b"\x00", "contents": b"\x00", "metadata": {"k": 2}},
         {"id": "c", "vector": None, "contents": None, "metadata": None},
     ]
     response = json_harness.call("index.get", {"index": "i0", "ids": ["a", "b", "c"]})
@@ -661,8 +675,9 @@ def test_get_encodes_vector_contents_and_metadata(json_harness):
     }
 
 
-def test_describe_renames_index_name_and_keeps_every_other_field(harness):
+def test_describe_renames_collection_name_and_keeps_every_other_field(harness):
     harness.index._returns["describe"] = {
+        "collection_name": "r",
         "index_name": "r",
         "index_type": "disk_ivf",
         "training_state": "untrained",
@@ -862,7 +877,7 @@ def test_framing_over_fds_3_and_4():
 
 def test_training_status_returns_the_sdk_result(harness):
     response = harness.call("client.training_status", {"client": "c0"})
-    assert response == {"result": {"training_indexes": [], "retrain_threshold": 65536}}
+    assert response == {"result": {"training_collections": [], "training_indexes": []}}
 
 
 def test_embedding_models_returns_the_sdk_result(harness):

@@ -55,7 +55,7 @@ class TestBinaryPathParity(unittest.TestCase):
         cls.vectors = _RNG.random((200, DIM), dtype=np.float32)
         cls.ids = [f"b{i:03d}" for i in range(200)]
 
-        cls.json_index = cls.client.create_index(
+        cls.json_index = cls.client.create_collection(
             f"parity_json_{uuid.uuid4().hex[:8]}",
             cls.key,
             dimension=DIM,
@@ -68,7 +68,7 @@ class TestBinaryPathParity(unittest.TestCase):
             ]
         )
 
-        cls.binary_index = cls.client.create_index(
+        cls.binary_index = cls.client.create_collection(
             f"parity_bin_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -93,7 +93,7 @@ class TestBinaryPathParity(unittest.TestCase):
             getattr(cls, "binary_index", None),
         ):
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 
@@ -167,7 +167,7 @@ class TestIncludeProjection(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = _client()
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"include_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -180,7 +180,7 @@ class TestIncludeProjection(unittest.TestCase):
                     "id": "only",
                     "vector": cls.vector,
                     "metadata": {"n": 1},
-                    "contents": "hello",
+                    "document": "hello",
                 }
             ]
         )
@@ -189,7 +189,7 @@ class TestIncludeProjection(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -205,9 +205,9 @@ class TestIncludeProjection(unittest.TestCase):
 
     def test_get_honours_vector_and_contents(self):
         """Valid on get() but rejected by query() (cyborgdb-core#2404)."""
-        row = self.index.get(["only"], include=["vector", "contents"])[0]
+        row = self.index.get(["only"], include=["vector", "document"])[0]
         self.assertIn("vector", row)
-        self.assertEqual(row["contents"], "hello")
+        self.assertEqual(row["document"], "hello")
 
     def test_unknown_include_values_are_rejected(self):
         """A typo such as "metdata" must fail loudly rather than silently cost
@@ -232,7 +232,7 @@ class TestLargeBatch(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = _client()
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"scale_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -249,7 +249,7 @@ class TestLargeBatch(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -287,7 +287,7 @@ class TestTrainingBoundaries(unittest.TestCase):
 
     def setUp(self):
         self.client = _client()
-        self.index = self.client.create_index(
+        self.index = self.client.create_collection(
             f"trainmin_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -296,7 +296,7 @@ class TestTrainingBoundaries(unittest.TestCase):
 
     def tearDown(self):
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 
@@ -365,7 +365,7 @@ class TestStoragePrecisionAccuracy(unittest.TestCase):
         ]
         cls.indexes = {}
         for precision in ("float32", "float16", "tq8"):
-            index = cls.client.create_index(
+            index = cls.client.create_collection(
                 f"prec_{precision}_{uuid.uuid4().hex[:8]}",
                 cyborgdb.Client.generate_key(),
                 dimension=DIM,
@@ -385,7 +385,7 @@ class TestStoragePrecisionAccuracy(unittest.TestCase):
     def tearDownClass(cls):
         for index in getattr(cls, "indexes", {}).values():
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 

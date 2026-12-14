@@ -85,7 +85,7 @@ class TestErrorHandling(unittest.TestCase):
 
         # Try to create an index - this should require authentication
         with self.assertRaises(cyborgdb.AuthenticationError) as context:
-            client.create_index(
+            client.create_collection(
                 generate_unique_name(),
                 client.generate_key(),
                 dimension=128,
@@ -115,13 +115,13 @@ class TestErrorHandling(unittest.TestCase):
 
         # Test invalid dimension
         with self.assertRaises(cyborgdb.ValidationError):
-            self.client.create_index(
+            self.client.create_collection(
                 index_name, index_key, dimension=-1, metric="euclidean"
             )
 
         # Test invalid metric
         with self.assertRaises(cyborgdb.ValidationError):
-            self.client.create_index(
+            self.client.create_collection(
                 index_name, index_key, dimension=128, metric="invalid_metric"
             )
 
@@ -139,7 +139,7 @@ class TestErrorHandling(unittest.TestCase):
         index_name = generate_unique_name()
         index_key = self.client.generate_key()
 
-        index = self.client.create_index(
+        index = self.client.create_collection(
             index_name, index_key, dimension=128, metric="euclidean"
         )
 
@@ -149,7 +149,7 @@ class TestErrorHandling(unittest.TestCase):
                 invalid_vector = np.random.rand(64).astype(np.float32)
                 index.upsert([{"id": "test", "vector": invalid_vector, "metadata": {}}])
         finally:
-            index.delete_index()
+            index.delete_collection()
 
     def test_server_error_responses(self):
         """Test handling of server error responses"""
@@ -157,7 +157,7 @@ class TestErrorHandling(unittest.TestCase):
         index_key = self.client.generate_key()
 
         with self.assertRaises(ValueError):
-            self.client.create_index(
+            self.client.create_collection(
                 "",  # Empty name should cause error
                 index_key,
                 dimension=128,
@@ -166,7 +166,7 @@ class TestErrorHandling(unittest.TestCase):
 
         # Test invalid index key format
         with self.assertRaises(ValueError):
-            self.client.create_index(
+            self.client.create_collection(
                 generate_unique_name(),
                 b"invalid_short_key",  # Invalid key length
                 dimension=128,
@@ -179,10 +179,10 @@ class TestEdgeCases(unittest.TestCase):
 
     def setUp(self):
         self.client = create_client()
-        self.index_name = generate_unique_name()
+        self.collection_name = generate_unique_name()
         self.index_key = self.client.generate_key()
-        self.index = self.client.create_index(
-            self.index_name,
+        self.index = self.client.create_collection(
+            self.collection_name,
             self.index_key,
             dimension=128,
             metric="euclidean",
@@ -192,7 +192,7 @@ class TestEdgeCases(unittest.TestCase):
         """Clean up created indexes"""
         try:
             if self.index:
-                self.index.delete_index()
+                self.index.delete_collection()
         except Exception:
             pass
 
@@ -268,16 +268,16 @@ class TestEdgeCases(unittest.TestCase):
         test_index_name = generate_unique_name()
         test_index_key = self.client.generate_key()
 
-        test_index = self.client.create_index(
+        test_index = self.client.create_collection(
             test_index_name, test_index_key, dimension=128, metric="euclidean"
         )
 
         # Delete index
-        test_index.delete_index()
+        test_index.delete_collection()
 
         # Try to delete again - should handle gracefully
         with self.assertRaises(ValueError):
-            test_index.delete_index()
+            test_index.delete_collection()
 
     def test_concurrent_operations(self):
         """Test concurrent operations handling"""
@@ -310,10 +310,10 @@ class TestBackendCompatibility(unittest.TestCase):
 
     def setUp(self):
         self.client = create_client()
-        self.index_name = generate_unique_name()
+        self.collection_name = generate_unique_name()
         self.index_key = self.client.generate_key()
-        self.index = self.client.create_index(
-            self.index_name,
+        self.index = self.client.create_collection(
+            self.collection_name,
             self.index_key,
             dimension=128,
             metric="euclidean",
@@ -323,7 +323,7 @@ class TestBackendCompatibility(unittest.TestCase):
         """Clean up created indexes"""
         try:
             if self.index:
-                self.index.delete_index()
+                self.index.delete_collection()
         except Exception:
             pass
 
@@ -365,16 +365,16 @@ class TestDataIntegrity(unittest.TestCase):
 
     def setUp(self):
         self.client = create_client()
-        self.index_name = generate_unique_name("comp_")
+        self.collection_name = generate_unique_name("comp_")
         self.index_key = self.client.generate_key()
-        self.index = self.client.create_index(
-            self.index_name, self.index_key, dimension=128, metric="euclidean"
+        self.index = self.client.create_collection(
+            self.collection_name, self.index_key, dimension=128, metric="euclidean"
         )
 
     def tearDown(self):
         try:
             if self.index:
-                self.index.delete_index()
+                self.index.delete_collection()
         except Exception:
             pass
 
@@ -493,24 +493,24 @@ class TestDataIntegrity(unittest.TestCase):
         """Creating a second index with an existing name fails — no silent
         overwrite of live data."""
         name = generate_unique_name("dup_test_")
-        idx = self.client.create_index(
+        idx = self.client.create_collection(
             name, self.client.generate_key(), dimension=128, metric="euclidean"
         )
         try:
             with self.assertRaises(ValueError):
-                self.client.create_index(
+                self.client.create_collection(
                     name,
                     self.client.generate_key(),
                     dimension=128,
                     metric="euclidean",
                 )
         finally:
-            idx.delete_index()
+            idx.delete_collection()
 
     def test_wrong_key_cannot_access_data(self):
         """Loading an index with the wrong encryption key is rejected."""
         name = generate_unique_name("wrongkey_")
-        idx = self.client.create_index(
+        idx = self.client.create_collection(
             name, self.client.generate_key(), dimension=128, metric="euclidean"
         )
         try:
@@ -526,14 +526,14 @@ class TestDataIntegrity(unittest.TestCase):
             # load-bearing: it guarantees the populated path.
             wait_for_ids(idx, ["secret_data"])
             with self.assertRaises(cyborgdb.AuthenticationError) as caught:
-                self.client.load_index(name, self.client.generate_key())
+                self.client.load_collection(name, self.client.generate_key())
             err_str = str(caught.exception)
             # The name also appears in the echoed HTTP body, so the absent
             # placeholder is the half that actually catches the bug.
             self.assertIn(name, err_str)
             self.assertNotIn("{index_name}", err_str)
         finally:
-            idx.delete_index()
+            idx.delete_collection()
 
 
 if __name__ == "__main__":

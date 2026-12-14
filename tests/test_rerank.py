@@ -25,7 +25,7 @@ DIM = 8
 class TestQueryWithRerankMult(unittest.TestCase):
     def setUp(self):
         self.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        self.index = self.client.create_index(
+        self.index = self.client.create_collection(
             f"rerank_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -38,7 +38,7 @@ class TestQueryWithRerankMult(unittest.TestCase):
 
     def tearDown(self):
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 

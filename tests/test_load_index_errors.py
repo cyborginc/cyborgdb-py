@@ -34,11 +34,11 @@ class TestLoadIndexErrorMessages(unittest.TestCase):
         client = _make_client()
         key = Client.generate_key()
         with patch(
-            "cyborgdb.client.encrypted_index.EncryptedIndex._describe",
+            "cyborgdb.client.encrypted_index.Collection._describe",
             side_effect=side_effect,
         ):
             with self.assertRaises(CyborgDBError) as ctx:
-                client.load_index("my_index", key)
+                client.load_collection("my_index", key)
         return ctx.exception, key
 
     def test_401_raises_authentication_error_with_index_name(self):
@@ -62,7 +62,9 @@ class TestLoadIndexErrorMessages(unittest.TestCase):
         self.assertNotIn(key.hex(), str(err))
 
     def test_transport_error_with_index_name(self):
-        transport_exc = urllib3.exceptions.MaxRetryError(None, "/v1/indexes/describe")
+        transport_exc = urllib3.exceptions.MaxRetryError(
+            None, "/v1/collections/describe"
+        )
         err, key = self._load_index_raises(transport_exc)
         self.assertIsInstance(err, TransportError)
         self.assertIn("my_index", str(err))
@@ -74,11 +76,11 @@ class TestLoadIndexErrorMessages(unittest.TestCase):
         client = _make_client()
         key = Client.generate_key()
         with patch(
-            "cyborgdb.client.encrypted_index.EncryptedIndex._describe",
+            "cyborgdb.client.encrypted_index.Collection._describe",
             side_effect=_api_exception(404),
         ):
             with self.assertRaises(CyborgDBError) as ctx:
-                client.load_index("a{b}", key)
+                client.load_collection("a{b}", key)
         self.assertIn("a{b}", str(ctx.exception))
         self.assertNotIn("{index_name}", str(ctx.exception))
 

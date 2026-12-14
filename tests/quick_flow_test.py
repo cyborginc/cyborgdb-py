@@ -151,10 +151,10 @@ class TestUnitFlow(unittest.TestCase):
         cls.client = cyborgdb.Client(
             base_url="http://localhost:8000", api_key=os.getenv("CYBORGDB_API_KEY", "")
         )
-        cls.index_name = generate_unique_name()
+        cls.collection_name = generate_unique_name()
         cls.index_key = cyborgdb.Client.generate_key()
-        cls.index = cls.client.create_index(
-            cls.index_name,
+        cls.index = cls.client.create_collection(
+            cls.collection_name,
             cls.index_key,
             dimension=cls.dimension,
             metric="euclidean",
@@ -165,7 +165,7 @@ class TestUnitFlow(unittest.TestCase):
         """Clean up the index after all tests are done."""
         try:
             if hasattr(cls, "index") and cls.index:
-                cls.index.delete_index()
+                cls.index.delete_collection()
         except Exception as e:
             print(f"Error during index cleanup: {e}")
 
@@ -185,7 +185,7 @@ class TestUnitFlow(unittest.TestCase):
                     "id": str(i),
                     "vector": self.vectors[i],
                     "metadata": self.metadata[i],
-                    # 'contents': bytes(self.vectors[i]) # TODO!!!
+                    # 'document': bytes(self.vectors[i]) # TODO!!!
                 }
             )
         self.index.upsert(items)
@@ -256,7 +256,7 @@ class TestUnitFlow(unittest.TestCase):
         )
         get_indices_str = get_indices.astype(str).tolist()
         get_results = self.index.get(
-            ids=get_indices_str, include=["vector", "contents", "metadata"]
+            ids=get_indices_str, include=["vector", "document", "metadata"]
         )
 
         for i, get_result in enumerate(get_results):
@@ -550,7 +550,7 @@ class TestUnitFlow(unittest.TestCase):
         )
         get_indices_str = get_indices.astype(str).tolist()
         get_results = self.index.get(
-            get_indices_str, ["vector", "contents", "metadata"]
+            get_indices_str, ["vector", "document", "metadata"]
         )
         for i, get_result in enumerate(get_results):
             self.assertEqual(
@@ -591,7 +591,7 @@ class TestUnitFlow(unittest.TestCase):
         )
         get_indices_str = get_indices.astype(str).tolist()
         get_results = self.index.get(
-            get_indices_str, ["vector", "contents", "metadata"]
+            get_indices_str, ["vector", "document", "metadata"]
         )
 
         self.assertEqual(len(get_results), 0, "deleted items were still retrievable")
@@ -612,21 +612,23 @@ class TestUnitFlow(unittest.TestCase):
 
     def test_17_list_indexes(self):
         # LIST INDEXES
-        indexes = self.client.list_indexes()
+        indexes = self.client.list_collections()
         self.assertIsInstance(indexes, list)
         self.assertGreater(len(indexes), 0, "No indexes found")
 
         # Check if the created index is in the list
         self.assertIn(
-            self.index_name,
+            self.collection_name,
             indexes,
-            f"Index {self.index_name} not found in the list of indexes",
+            f"Index {self.collection_name} not found in the list of indexes",
         )
 
     def test_18_index_properties(self):
         # Check if the index has the expected properties
         self.assertEqual(
-            self.index.index_name, self.index_name, "Index name does not match"
+            self.index.collection_name,
+            self.collection_name,
+            "Index name does not match",
         )
         self.assertIsInstance(self.index.dimension, int)
         self.assertIsInstance(self.index.metric, str)
@@ -634,9 +636,9 @@ class TestUnitFlow(unittest.TestCase):
 
     def test_19_load_index(self):
         # Test loading an existing index.
-        loaded_index = self.client.load_index(self.index_name, self.index_key)
-        self.assertIsInstance(loaded_index, cyborgdb.EncryptedIndex)
-        self.assertEqual(loaded_index.index_name, self.index_name)
+        loaded_index = self.client.load_collection(self.collection_name, self.index_key)
+        self.assertIsInstance(loaded_index, cyborgdb.Collection)
+        self.assertEqual(loaded_index.collection_name, self.collection_name)
 
 
 if __name__ == "__main__":

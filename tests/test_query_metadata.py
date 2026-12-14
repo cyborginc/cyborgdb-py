@@ -50,7 +50,7 @@ def _ids(rows):
 class TestQueryMetadata(unittest.TestCase):
     def setUp(self):
         self.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        self.index = self.client.create_index(
+        self.index = self.client.create_collection(
             f"query_metadata_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -77,7 +77,7 @@ class TestQueryMetadata(unittest.TestCase):
 
     def tearDown(self):
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 
@@ -195,7 +195,7 @@ class TestQueryMetadataDefaultPosture(unittest.TestCase):
 
     def setUp(self):
         self.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        self.index = self.client.create_index(
+        self.index = self.client.create_collection(
             f"query_metadata_default_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -215,7 +215,7 @@ class TestQueryMetadataDefaultPosture(unittest.TestCase):
 
     def tearDown(self):
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 
@@ -279,7 +279,7 @@ class TestFilterOperators(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"operators_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -305,7 +305,7 @@ class TestFilterOperators(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -442,7 +442,7 @@ class TestDatetimeHandling(unittest.TestCase):
 
         self._coerce = _coerce_datetimes
         self.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        self.index = self.client.create_index(
+        self.index = self.client.create_collection(
             f"dt_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -462,7 +462,7 @@ class TestDatetimeHandling(unittest.TestCase):
 
     def tearDown(self):
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 

@@ -1,4 +1,4 @@
-"""Offline unit tests for EncryptedIndex / Client wrapper logic (no service)."""
+"""Offline unit tests for Collection / Client wrapper logic (no service)."""
 
 import json
 import logging
@@ -10,7 +10,7 @@ import numpy as np
 import urllib3.exceptions
 
 from cyborgdb.client.client import Client
-from cyborgdb.client.encrypted_index import EncryptedIndex
+from cyborgdb.client.encrypted_index import Collection
 from cyborgdb.exceptions import (
     AuthenticationError,
     CyborgDBError,
@@ -26,7 +26,7 @@ KEY = b"\x01" * 32
 def _index(api=None):
     api_client = MagicMock()
     api_client.configuration.api_key = {}
-    return EncryptedIndex("idx", KEY, api or MagicMock(), api_client)
+    return Collection("idx", KEY, api or MagicMock(), api_client)
 
 
 def _describe_response(dimension=8, metric="euclidean"):
@@ -51,20 +51,20 @@ class TestUpsertBinaryContents(unittest.TestCase):
         api = MagicMock()
         index = _index(api)
         index.upsert_binary(
-            ["a", "b", "c"], np.zeros((3, 2), dtype=np.float32), contents=contents
+            ["a", "b", "c"], np.zeros((3, 2), dtype=np.float32), documents=contents
         )
-        request = api.upsert_vectors_binary.call_args
+        request = api.vectors.upsert_vectors_binary.call_args
         return request.kwargs["binary_upsert_request"].batch.to_dict()
 
     def test_str_and_bytes_contents_are_accepted(self):
         batch = self._sent_batch(["hello", "caf\u00e9".encode(), bytearray(b"hi")])
-        self.assertEqual(batch["contents"], ["hello", "caf\u00e9", "hi"])
+        self.assertEqual(batch["document"], ["hello", "caf\u00e9", "hi"])
 
     def test_non_utf8_bytes_contents_are_rejected(self):
         api = MagicMock()
         with self.assertRaises(ValidationError):
             _index(api).upsert_binary(
-                ["a"], np.zeros((1, 2), dtype=np.float32), contents=[b"\xff\xfe"]
+                ["a"], np.zeros((1, 2), dtype=np.float32), documents=[b"\xff\xfe"]
             )
         self.assertEqual(api.method_calls, [])
 
@@ -72,20 +72,20 @@ class TestUpsertBinaryContents(unittest.TestCase):
         api = MagicMock()
         with self.assertRaises(ValidationError) as ctx:
             _index(api).upsert_binary(
-                ["a"], np.zeros((1, 2), dtype=np.float32), contents=["a\ud800b"]
+                ["a"], np.zeros((1, 2), dtype=np.float32), documents=["a\ud800b"]
             )
         self.assertEqual(ctx.exception.kind, "invalid_argument")
         self.assertEqual(api.method_calls, [])
 
     def test_none_contents_keep_their_position(self):
         batch = self._sent_batch([None, "second", None])
-        self.assertEqual(batch["contents"], ["", "second", ""])
+        self.assertEqual(batch["document"], ["", "second", ""])
 
     def test_length_mismatch_is_a_validation_error(self):
         index = _index()
         vectors = np.zeros((2, 2), dtype=np.float32)
         with self.assertRaises(ValidationError):
-            index.upsert_binary(["a", "b"], vectors, contents=["only one"])
+            index.upsert_binary(["a", "b"], vectors, documents=["only one"])
         with self.assertRaises(ValidationError):
             index.upsert_binary(["a", "b"], vectors, metadata=[{}])
 
@@ -105,15 +105,15 @@ class TestUpsertBinaryContents(unittest.TestCase):
 class TestUpsertContents(unittest.TestCase):
     def test_bytes_contents_are_sent_as_utf8_text(self):
         api = MagicMock()
-        _index(api).upsert([{"id": "a", "vector": [0.0, 1.0], "contents": b"alpha"}])
-        request = api.upsert_vectors.call_args
+        _index(api).upsert([{"id": "a", "vector": [0.0, 1.0], "document": b"alpha"}])
+        request = api.vectors.upsert_vectors.call_args
         sent = request.kwargs["upsert_request"].to_dict()
-        self.assertEqual(sent["items"][0]["contents"], "alpha")
+        self.assertEqual(sent["items"][0]["document"], "alpha")
 
     def test_non_utf8_bytes_contents_are_rejected(self):
         api = MagicMock()
         with self.assertRaises(ValidationError) as ctx:
-            _index(api).upsert([{"id": "a", "vector": [0.0], "contents": b"\xff"}])
+            _index(api).upsert([{"id": "a", "vector": [0.0], "document": b"\xff"}])
         self.assertEqual(ctx.exception.kind, "invalid_argument")
         self.assertEqual(api.method_calls, [])
 
@@ -123,24 +123,24 @@ class TestUpsertContents(unittest.TestCase):
         # the filesystem error handler is surrogatepass, not surrogateescape.
         contents = b"report\xff.txt".decode("utf-8", "surrogateescape")  # "\udcff"
         with self.assertRaises(ValidationError) as ctx:
-            _index(api).upsert([{"id": "a", "vector": [0.0], "contents": contents}])
+            _index(api).upsert([{"id": "a", "vector": [0.0], "document": contents}])
         self.assertEqual(ctx.exception.kind, "invalid_argument")
         self.assertEqual(api.method_calls, [])
 
     def test_well_formed_string_contents_pass_through(self):
         api = MagicMock()
         _index(api).upsert(
-            [{"id": "a", "vector": [0.0], "contents": "caf\u00e9 \U0001f600"}]
+            [{"id": "a", "vector": [0.0], "document": "caf\u00e9 \U0001f600"}]
         )
-        request = api.upsert_vectors.call_args
+        request = api.vectors.upsert_vectors.call_args
         sent = request.kwargs["upsert_request"].to_dict()
-        self.assertEqual(sent["items"][0]["contents"], "caf\u00e9 \U0001f600")
+        self.assertEqual(sent["items"][0]["document"], "caf\u00e9 \U0001f600")
 
 
 class TestDimensionCache(unittest.TestCase):
     def test_zero_dimension_is_not_cached(self):
         api = MagicMock()
-        api.describe_index.side_effect = [
+        api.collections.describe_collection.side_effect = [
             _describe_response(dimension=0),
             _describe_response(dimension=8),
             _describe_response(dimension=8),
@@ -149,16 +149,16 @@ class TestDimensionCache(unittest.TestCase):
         self.assertEqual(index.dimension, 0)
         self.assertEqual(index.dimension, 8)
         self.assertEqual(index.dimension, 8)
-        self.assertEqual(api.describe_index.call_count, 2)
+        self.assertEqual(api.collections.describe_collection.call_count, 2)
 
     def test_load_index_on_empty_auto_dimension_index(self):
         client = Client("http://api.example.com", api_key="k")
         client.api = MagicMock()
-        client.api.describe_index.side_effect = [
+        client.api.collections.describe_collection.side_effect = [
             _describe_response(dimension=0),
             _describe_response(dimension=16),
         ]
-        index = client.load_index("idx", KEY)
+        index = client.load_collection("idx", KEY)
         self.assertEqual(index.dimension, 16)
 
 
@@ -167,7 +167,7 @@ class TestGetterErrors(unittest.TestCase):
         for name in ("dimension", "metric", "n_lists", "metadata_schema", "bm25"):
             with self.subTest(getter=name):
                 api = MagicMock()
-                api.describe_index.side_effect = _not_found()
+                api.collections.describe_collection.side_effect = _not_found()
                 with self.assertRaises(NotFoundError):
                     getattr(_index(api), name)
 
@@ -182,13 +182,13 @@ class TestIsTrained(unittest.TestCase):
         ):
             with self.subTest(expected=expected.__name__):
                 api = MagicMock()
-                api.describe_index.side_effect = exc
+                api.collections.describe_collection.side_effect = exc
                 with self.assertRaises(expected):
                     _index(api).is_trained()
 
     def test_returns_the_reported_status(self):
         api = MagicMock()
-        api.describe_index.return_value = SimpleNamespace(
+        api.collections.describe_collection.return_value = SimpleNamespace(
             dimension=8, metric="euclidean", is_trained=True
         )
         self.assertIs(_index(api).is_trained(), True)
@@ -198,25 +198,25 @@ class TestLoadIndexErrors(unittest.TestCase):
     def test_error_message_names_the_index(self):
         client = Client("http://api.example.com", api_key="k")
         client.api = MagicMock()
-        client.api.describe_index.side_effect = _not_found()
+        client.api.collections.describe_collection.side_effect = _not_found()
         with self.assertRaises(NotFoundError) as ctx:
-            client.load_index("my-index", KEY)
+            client.load_collection("my-index", KEY)
         self.assertIn("'my-index'", str(ctx.exception))
         self.assertNotIn("{index_name}", str(ctx.exception))
 
     def test_bad_key_is_a_validation_error(self):
         client = Client("http://api.example.com", api_key="k")
         with self.assertRaises(ValidationError):
-            client.load_index("idx", b"short")
+            client.load_collection("idx", b"short")
         with self.assertRaises(ValidationError):
-            client.create_index("idx")
+            client.create_collection("idx")
 
 
 class TestTrain(unittest.TestCase):
     def test_max_memory_is_forwarded(self):
         api = MagicMock()
         _index(api).train(max_memory=512)
-        request = api.train_index.call_args.kwargs["train_request"]
+        request = api.collections.train_collection.call_args.kwargs["train_request"]
         self.assertEqual(request.max_memory, 512)
 
 
@@ -243,7 +243,7 @@ class TestArgumentErrorsAreTyped(unittest.TestCase):
 class TestQueryInclude(unittest.TestCase):
     def _query(self, results, include):
         api = MagicMock()
-        raw = api.query_vectors_without_preload_content
+        raw = api.vectors.query_vectors_without_preload_content
         raw.return_value = SimpleNamespace(
             status=200, data=json.dumps({"results": results}).encode("utf-8")
         )
@@ -273,7 +273,7 @@ class TestQueryResultShape(unittest.TestCase):
 
     def _query(self, query_vectors, results):
         api = MagicMock()
-        raw = api.query_vectors_without_preload_content
+        raw = api.vectors.query_vectors_without_preload_content
         raw.return_value = SimpleNamespace(
             status=200, data=json.dumps({"results": results}).encode("utf-8")
         )
@@ -303,7 +303,7 @@ class TestQueryResultShape(unittest.TestCase):
         api = MagicMock()
         item = MagicMock()
         item.to_dict.return_value = {"id": "a"}
-        api.query_vectors_binary.return_value = SimpleNamespace(
+        api.vectors.query_vectors_binary.return_value = SimpleNamespace(
             results=SimpleNamespace(actual_instance=[[item]])
         )
         results = _index(api).query_binary(np.zeros((1, 2), dtype=np.float32))
@@ -317,7 +317,7 @@ class TestIncludeValidation(unittest.TestCase):
     def test_query_rejects_unsupported_values(self):
         api = MagicMock()
         index = _index(api)
-        for include in (["contents"], ["vector"], ["score"], ["distance", "bananas"]):
+        for include in (["document"], ["vector"], ["score"], ["distance", "bananas"]):
             for call in (
                 lambda: index.query(query_vectors=[0.0, 1.0], include=include),
                 lambda: index.query(query_vectors=[[0.0, 1.0]], include=include),
@@ -326,7 +326,7 @@ class TestIncludeValidation(unittest.TestCase):
                 with self.subTest(include=include):
                     with self.assertRaisesRegex(
                         ValidationError,
-                        r"Valid values: 'distance', 'metadata'\. .*index\.get\(",
+                        r"Valid values: 'distance', 'metadata'\. .*collection\.get\(",
                     ):
                         call()
         self.assertEqual(api.method_calls, [])
@@ -337,7 +337,7 @@ class TestIncludeValidation(unittest.TestCase):
         for include in (["distance"], ["score"], ["Contents"]):
             with self.subTest(include=include):
                 with self.assertRaisesRegex(
-                    ValidationError, r"Valid values: 'vector', 'contents', 'metadata'"
+                    ValidationError, r"Valid values: 'vector', 'document', 'metadata'"
                 ):
                     index.get(["a"], include=include)
         self.assertEqual(api.method_calls, [])
@@ -376,7 +376,7 @@ class TestPydanticRejectionsAreTranslated(unittest.TestCase):
         api = MagicMock()
         self.assert_rejected_before_sending(
             api,
-            lambda: _index(api).upsert([{"id": "a", "vector": [0.1], "contents": 123}]),
+            lambda: _index(api).upsert([{"id": "a", "vector": [0.1], "document": 123}]),
         )
 
     def test_query_non_object_filter(self):
@@ -409,7 +409,7 @@ class TestPydanticRejectionsAreTranslated(unittest.TestCase):
         client.api = MagicMock()
         self.assert_rejected_before_sending(
             client.api,
-            lambda: client.create_index("idx", KEY, metadata_schema="not a dict"),
+            lambda: client.create_collection("idx", KEY, metadata_schema="not a dict"),
         )
 
     def test_create_index_non_finite_bm25_params(self):
@@ -425,7 +425,7 @@ class TestPydanticRejectionsAreTranslated(unittest.TestCase):
         ):
             with self.subTest(**kwargs):
                 self.assert_rejected_before_sending(
-                    client.api, lambda: client.create_index("idx", KEY, **kwargs)
+                    client.api, lambda: client.create_collection("idx", KEY, **kwargs)
                 )
 
     def test_field_errors_point_at_the_argument(self):
@@ -457,14 +457,14 @@ class TestHandledErrorsAreQuiet(unittest.TestCase):
         exc.headers = {"server": self.HEADER_VALUE, "X-Request-Id": "req-1"}
         client = Client("http://api.example.com", api_key="k")
         client.api = MagicMock()
-        client.api.describe_index.side_effect = exc
+        client.api.collections.describe_collection.side_effect = exc
         with self.assertRaises(NotFoundError) as ctx:
-            client.load_index("missing", KEY)
+            client.load_collection("missing", KEY)
         return ctx.exception
 
     def _query_missing_index(self):
         api = MagicMock()
-        raw = api.query_vectors_without_preload_content
+        raw = api.vectors.query_vectors_without_preload_content
         raw.return_value = SimpleNamespace(
             status=404,
             reason="Not Found",

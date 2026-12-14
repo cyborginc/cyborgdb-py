@@ -78,7 +78,7 @@ class _KMSRoundTripBase:
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index_name = f"test_kms_{cls.kms_name}_{uuid.uuid4().hex[:8]}"
+        cls.collection_name = f"test_kms_{cls.kms_name}_{uuid.uuid4().hex[:8]}"
         cls.index_key = cyborgdb.Client.generate_key() if cls.needs_sdk_key else None
         cls.index = None
 
@@ -86,7 +86,7 @@ class _KMSRoundTripBase:
     def tearDownClass(cls):
         if cls.index is not None:
             try:
-                cls.index.delete_index()
+                cls.index.delete_collection()
             except Exception:
                 pass
 
@@ -134,21 +134,21 @@ class _RealKMSRoundTrip(_KMSRoundTripBase):
     needs_sdk_key = False
 
     def test_01_create_index_kms_only(self):
-        index = self.client.create_index(
-            index_name=self.index_name,
+        index = self.client.create_collection(
+            collection_name=self.collection_name,
             kms_name=self.kms_name,
             dimension=DIMENSION,
             metric="euclidean",
         )
-        self.assertIsInstance(index, cyborgdb.EncryptedIndex)
-        self.assertEqual(index.index_name, self.index_name)
-        self.assertIsNone(index._index_key)
+        self.assertIsInstance(index, cyborgdb.Collection)
+        self.assertEqual(index.collection_name, self.collection_name)
+        self.assertIsNone(index._encryption_key)
         type(self).index = index
 
     def test_02_load_index_without_key(self):
-        loaded = self.client.load_index(self.index_name)
-        self.assertIsInstance(loaded, cyborgdb.EncryptedIndex)
-        self.assertIsNone(loaded._index_key)
+        loaded = self.client.load_collection(self.collection_name)
+        self.assertIsInstance(loaded, cyborgdb.Collection)
+        self.assertIsNone(loaded._encryption_key)
 
 
 @unittest.skipUnless(
@@ -190,21 +190,21 @@ class TestSDKSuppliedKEK(_KMSRoundTripBase, unittest.TestCase):
     needs_sdk_key = True
 
     def test_01_create_index_with_sdk_key(self):
-        index = self.client.create_index(
-            index_name=self.index_name,
-            index_key=self.index_key,
+        index = self.client.create_collection(
+            collection_name=self.collection_name,
+            encryption_key=self.index_key,
             dimension=DIMENSION,
             metric="euclidean",
         )
-        self.assertIsInstance(index, cyborgdb.EncryptedIndex)
-        self.assertEqual(index.index_name, self.index_name)
-        self.assertEqual(index._index_key, self.index_key)
+        self.assertIsInstance(index, cyborgdb.Collection)
+        self.assertEqual(index.collection_name, self.collection_name)
+        self.assertEqual(index._encryption_key, self.index_key)
         type(self).index = index
 
     def test_02_load_index_with_key(self):
-        loaded = self.client.load_index(self.index_name, self.index_key)
-        self.assertIsInstance(loaded, cyborgdb.EncryptedIndex)
-        self.assertEqual(loaded._index_key, self.index_key)
+        loaded = self.client.load_collection(self.collection_name, self.index_key)
+        self.assertIsInstance(loaded, cyborgdb.Collection)
+        self.assertEqual(loaded._encryption_key, self.index_key)
 
 
 @unittest.skipUnless(
@@ -221,12 +221,12 @@ class TestKMSRealRejectsSDKKey(unittest.TestCase):
 
     def setUp(self):
         self.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        self.index_name = f"test_kms_neg_{uuid.uuid4().hex[:8]}"
+        self.collection_name = f"test_kms_neg_{uuid.uuid4().hex[:8]}"
 
     def tearDown(self):
         # Best-effort: if the service unexpectedly created the index, clean up.
         try:
-            self.client.load_index(self.index_name).delete_index()
+            self.client.load_collection(self.collection_name).delete_collection()
         except Exception:
             pass
 
@@ -237,11 +237,11 @@ class TestKMSRealRejectsSDKKey(unittest.TestCase):
         with self.assertRaisesRegex(
             ValueError,
             "index_key must not be supplied alongside"
-            "|Supply exactly one of index_key or kms_name",
+            "|Supply exactly one of (encryption|index)_key or kms_name",
         ):
-            self.client.create_index(
-                index_name=self.index_name,
-                index_key=cyborgdb.Client.generate_key(),
+            self.client.create_collection(
+                collection_name=self.collection_name,
+                encryption_key=cyborgdb.Client.generate_key(),
                 kms_name=KMS_NAME_REAL,
                 dimension=DIMENSION,
                 metric="euclidean",
@@ -271,15 +271,15 @@ class TestStrictMutexFiresBeforeSlotLookup(unittest.TestCase):
         index_key_hex = cyborgdb.Client.generate_key().hex()
         payload = json.dumps(
             {
-                "index_name": f"test_kms_mutex_{uuid.uuid4().hex[:8]}",
-                "index_key": index_key_hex,
+                "collection_name": f"test_kms_mutex_{uuid.uuid4().hex[:8]}",
+                "encryption_key": index_key_hex,
                 "kms_name": "definitely-not-a-registered-slot",
                 "dimension": DIMENSION,
             }
         ).encode("utf-8")
 
         req = urllib.request.Request(
-            f"{BASE_URL}/v1/indexes/create",
+            f"{BASE_URL}/v1/collections/create",
             data=payload,
             headers={"Content-Type": "application/json", "X-API-Key": API_KEY},
             method="POST",
@@ -297,7 +297,7 @@ class TestStrictMutexFiresBeforeSlotLookup(unittest.TestCase):
             self.assertRegex(
                 body["detail"],
                 "index_key must not be supplied alongside"
-                "|Supply exactly one of index_key or kms_name",
+                "|Supply exactly one of (encryption|index)_key or kms_name",
             )
 
 

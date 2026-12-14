@@ -12,13 +12,21 @@ from cyborgdb.openapi_client.models import TrainingStatusResponse
 from cyborgdb.openapi_client_async.exceptions import ApiException as AsyncApiException
 
 STATUS = TrainingStatusResponse(
-    training_indexes=["a", "b"],
-    retrain_threshold=65536,
+    training_collections=["a", "b"],
     currently_training="a",
-    queued_indexes=["b"],
+    queued_collections=["b"],
     worker_running=True,
-    worker_pid=1234,
 )
+
+EXPECTED = {
+    "training_collections": ["a", "b"],
+    "queued_collections": ["b"],
+    "currently_training": "a",
+    "worker_running": True,
+    # Deprecated names, repeating the two lists.
+    "training_indexes": ["a", "b"],
+    "queued_indexes": ["b"],
+}
 
 
 def _server_error(exception_class):
@@ -29,19 +37,21 @@ def _server_error(exception_class):
 
 
 class TestGetTrainingStatus(unittest.TestCase):
-    def test_returns_only_the_documented_fields(self):
+    def test_returns_the_queue_under_both_names(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.get_training_status.return_value = STATUS
+        client.api.collections.get_training_status.return_value = STATUS
         self.assertEqual(
             client.get_training_status(),
-            {"training_indexes": ["a", "b"], "retrain_threshold": 65536},
+            EXPECTED,
         )
 
     def test_errors_are_typed(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.get_training_status.side_effect = _server_error(ApiException)
+        client.api.collections.get_training_status.side_effect = _server_error(
+            ApiException
+        )
         with self.assertRaises(ServiceError):
             client.get_training_status()
 
@@ -49,7 +59,7 @@ class TestGetTrainingStatus(unittest.TestCase):
         async def run():
             client = AsyncClient("http://localhost:8000")
             client.api = MagicMock()
-            client.api.get_training_status = AsyncMock(return_value=STATUS)
+            client.api.collections.get_training_status = AsyncMock(return_value=STATUS)
             try:
                 return await client.get_training_status()
             finally:
@@ -57,14 +67,14 @@ class TestGetTrainingStatus(unittest.TestCase):
 
         self.assertEqual(
             asyncio.run(run()),
-            {"training_indexes": ["a", "b"], "retrain_threshold": 65536},
+            EXPECTED,
         )
 
     def test_async_errors_are_typed(self):
         async def run():
             client = AsyncClient("http://localhost:8000")
             client.api = MagicMock()
-            client.api.get_training_status = AsyncMock(
+            client.api.collections.get_training_status = AsyncMock(
                 side_effect=_server_error(AsyncApiException)
             )
             try:

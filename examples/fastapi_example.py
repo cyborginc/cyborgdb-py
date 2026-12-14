@@ -1,15 +1,15 @@
 """Serve CyborgDB similarity search from a FastAPI app with AsyncClient.
 
-One ``AsyncClient`` and one index handle are opened in the application
+One ``AsyncClient`` and one collection handle are opened in the application
 lifespan and shared by every request; the client is closed on shutdown.
 
 Configure through the environment:
 
     CYBORGDB_SERVICE_URL   service base URL (default http://localhost:8000)
     CYBORGDB_API_KEY       API key for the service
-    CYBORGDB_INDEX_NAME    name of an existing index to load
-    CYBORGDB_INDEX_KEY     hex-encoded 32-byte index key; omit for a
-                           KMS-backed index
+    CYBORGDB_COLLECTION_NAME  name of an existing collection to load
+    CYBORGDB_ENCRYPTION_KEY   hex-encoded 32-byte encryption key; omit for a
+                              KMS-backed collection
 
 Run with:
 
@@ -35,15 +35,15 @@ from cyborgdb import AsyncClient, CyborgDBError, NotFoundError, ValidationError
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    index_key_hex = os.getenv("CYBORGDB_INDEX_KEY")
+    key_hex = os.getenv("CYBORGDB_ENCRYPTION_KEY")
     client = AsyncClient(
         os.getenv("CYBORGDB_SERVICE_URL", "http://localhost:8000"),
         api_key=os.getenv("CYBORGDB_API_KEY"),
     )
     try:
-        app.state.index = await client.load_index(
-            os.environ["CYBORGDB_INDEX_NAME"],
-            bytes.fromhex(index_key_hex) if index_key_hex else None,
+        app.state.collection = await client.load_collection(
+            os.environ["CYBORGDB_COLLECTION_NAME"],
+            bytes.fromhex(key_hex) if key_hex else None,
         )
         app.state.client = client
         yield
@@ -74,7 +74,7 @@ async def health() -> Dict[str, Any]:
 @app.post("/query", response_model=QueryResponse)
 async def query(body: QueryBody) -> QueryResponse:
     try:
-        results = await app.state.index.query(
+        results = await app.state.collection.query(
             query_vectors=body.vector,
             top_k=body.top_k,
             filters=body.filters,
@@ -87,5 +87,5 @@ async def query(body: QueryBody) -> QueryResponse:
     except CyborgDBError as e:
         raise HTTPException(status_code=502, detail=str(e)) from e
 
-    # An empty index, or a filter that matches nothing, is a normal answer.
+    # An empty collection, or a filter that matches nothing, is a normal answer.
     return QueryResponse(results=results or [], count=len(results or []))

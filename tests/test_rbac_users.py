@@ -4,7 +4,7 @@ These exercise the user-key lifecycle the service exposes when it runs with
 ``CYBORGDB_ROOT_API_KEY`` set (RBAC enabled, see the service's ``rbac.md``):
 
   * the **root** client mints per-user API keys with
-    ``EncryptedIndex.create_user(permissions=[...])``;
+    ``Collection.create_user(permissions=[...])``;
   * a **user** client authenticates with the returned ``cdbk_`` key and is
     confined to that one index with ``read`` / ``write`` permissions enforced
     *cryptographically* by the service — the wrapped data-encryption keys that
@@ -71,23 +71,25 @@ class RBACUserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = cyborgdb.Client(BASE_URL, api_key=ROOT_API_KEY)
-        cls.index_name = f"rbac_users_test_{uuid.uuid4().hex[:8]}"
+        cls.collection_name = f"rbac_users_test_{uuid.uuid4().hex[:8]}"
         # KMS-backed so user keys can resolve the index KEK server-side.
-        cls.index = cls.root.create_index(
-            index_name=cls.index_name, kms_name=KMS_NAME, dimension=DIMENSION
+        cls.index = cls.root.create_collection(
+            collection_name=cls.collection_name, kms_name=KMS_NAME, dimension=DIMENSION
         )
         cls.index.upsert(_seed())
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
     def _user_index(self, api_key):
         """Load this index as a user (no index_key — service resolves it)."""
-        return cyborgdb.Client(BASE_URL, api_key=api_key).load_index(self.index_name)
+        return cyborgdb.Client(BASE_URL, api_key=api_key).load_collection(
+            self.collection_name
+        )
 
     def test_create_returns_key_and_id(self):
         out = self.index.create_user(permissions=["read"])
@@ -235,26 +237,26 @@ class RBACUserTests(unittest.TestCase):
 
     def test_a_user_key_cannot_reach_another_index(self):
         other_name = f"rbac_other_{uuid.uuid4().hex[:8]}"
-        other = self.root.create_index(
-            index_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
+        other = self.root.create_collection(
+            collection_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
         )
         other.upsert(_seed())
         out = self.index.create_user(permissions=["read", "write"])
         try:
             intruder = cyborgdb.Client(BASE_URL, api_key=out["api_key"])
             with self.assertRaises(DENIED):
-                foreign = intruder.load_index(other_name)
+                foreign = intruder.load_collection(other_name)
                 foreign.query(query_vectors=[0.1, 0.2, 0.3, 0.4], top_k=1)
             with self.assertRaises(DENIED):
-                foreign = intruder.load_index(other_name)
+                foreign = intruder.load_collection(other_name)
                 foreign.upsert([{"id": "x", "vector": [0.0, 0.0, 0.0, 1.0]}])
             with self.assertRaises(DENIED):
-                foreign = intruder.load_index(other_name)
+                foreign = intruder.load_collection(other_name)
                 foreign.get(["a"])
         finally:
             self.index.delete_user(out["user_id"])
             try:
-                other.delete_index()
+                other.delete_collection()
             except Exception:
                 pass
 
@@ -264,14 +266,14 @@ class RBACUserTests(unittest.TestCase):
         # Either is an acceptable contract; seeing another tenant's index is
         # not. See cyborgdb-core#2397.
         other_name = f"rbac_hidden_{uuid.uuid4().hex[:8]}"
-        other = self.root.create_index(
-            index_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
+        other = self.root.create_collection(
+            collection_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
         )
         out = self.index.create_user(permissions=["read"])
         try:
             user_client = cyborgdb.Client(BASE_URL, api_key=out["api_key"])
             try:
-                listed = set(user_client.list_indexes())
+                listed = set(user_client.list_collections())
             except DENIED:
                 return  # refusing outright is an acceptable contract
             self.assertNotIn(
@@ -279,11 +281,11 @@ class RBACUserTests(unittest.TestCase):
                 listed,
                 "a tenant-scoped key must not see another tenant's index",
             )
-            self.assertLessEqual(listed, {self.index_name})
+            self.assertLessEqual(listed, {self.collection_name})
         finally:
             self.index.delete_user(out["user_id"])
             try:
-                other.delete_index()
+                other.delete_collection()
             except Exception:
                 pass
 
