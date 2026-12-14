@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List
 from typing import Optional, Set
 from typing_extensions import Self
@@ -25,11 +25,10 @@ from pydantic_core import to_jsonable_python
 
 class ListIDsResponse(BaseModel):
     """
-    Response model for listing all IDs in the index.
+    Response model for listing all IDs in the collection.
     """ # noqa: E501
-    ids: List[StrictStr] = Field(description="List of all item IDs in the index.")
-    count: StrictInt = Field(description="Total number of IDs in the index.")
-    __properties: ClassVar[List[str]] = ["ids", "count"]
+    ids: List[StrictStr] = Field(description="List of all item IDs in the collection.")
+    __properties: ClassVar[List[str]] = ["ids"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -82,8 +81,7 @@ class ListIDsResponse(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "ids": obj.get("ids"),
-            "count": obj.get("count")
+            "ids": obj.get("ids")
         })
         return _obj
 

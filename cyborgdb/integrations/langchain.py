@@ -99,7 +99,7 @@ try:
                 index_key: 32-byte encryption key for the index
                 api_key: API key for CyborgDB authentication. Pass ``None``
                     when the service has authentication disabled (no
-                    ``CYBORGDB_SERVICE_ROOT_KEY`` set).
+                    ``CYBORGDB_ROOT_API_KEY`` set).
                 base_url: URL of the CyborgDB API server
                 embedding: Embedding model - can be:
                     - String model name (for SentenceTransformer)

@@ -177,7 +177,7 @@ source.
 
 ### Control access with per-user keys
 
-When the service runs with a root admin key (`CYBORGDB_SERVICE_ROOT_KEY`) set, RBAC
+When the service runs with a root admin key (`CYBORGDB_ROOT_API_KEY`) set, RBAC
 is enabled. The root can mint **per-user API keys** scoped to a single index,
 each with a `read` / `write` permission set. Permissions are enforced
 *cryptographically*: a user's wrapped data-encryption keys **are** their

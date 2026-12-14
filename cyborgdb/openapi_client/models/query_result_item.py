@@ -30,7 +30,7 @@ class QueryResultItem(BaseModel):
     id: StrictStr = Field(description="The identifier of the retrieved item.")
     distance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Distance from the query vector (smaller = more similar).")
     score: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Fused relevance score on a hybrid (`text=...`) query (larger = more relevant).")
-    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
+    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the collection's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
     vector: Optional[List[Union[StrictFloat, StrictInt]]] = Field(default=None, description="The retrieved vector (if included in response).")
     __properties: ClassVar[List[str]] = ["id", "distance", "score", "metadata", "vector"]
 

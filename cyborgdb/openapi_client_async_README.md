@@ -57,16 +57,16 @@ configuration.api_key['APIKeyHeader'] = os.environ["API_KEY"]
 # Enter a context with an instance of the API client
 async with cyborgdb.openapi_client_async.ApiClient(configuration) as api_client:
     # Create an instance of the API class
-    api_instance = cyborgdb.openapi_client_async.DefaultApi(api_client)
-    create_index_request = cyborgdb.openapi_client_async.CreateIndexRequest() # CreateIndexRequest | 
+    api_instance = cyborgdb.openapi_client_async.CollectionsApi(api_client)
+    create_collection_request = cyborgdb.openapi_client_async.CreateCollectionRequest() # CreateCollectionRequest | 
 
     try:
-        # Create Encrypted Index
-        api_response = await api_instance.create_index(create_index_request)
-        print("The response of DefaultApi->create_index:\n")
+        # Create Encrypted Collection
+        api_response = await api_instance.create_collection(create_collection_request)
+        print("The response of CollectionsApi->create_collection:\n")
         pprint(api_response)
     except ApiException as e:
-        print("Exception when calling DefaultApi->create_index: %s\n" % e)
+        print("Exception when calling CollectionsApi->create_collection: %s\n" % e)
 
 ```
 
@@ -76,26 +76,26 @@ All URIs are relative to *http://localhost*
 
 Class | Method | HTTP request | Description
 ------------ | ------------- | ------------- | -------------
-*DefaultApi* | [**create_index**](cyborgdb/openapi_client_async/docs/DefaultApi.md#create_index) | **POST** /v1/indexes/create | Create Encrypted Index
-*DefaultApi* | [**create_user**](cyborgdb/openapi_client_async/docs/DefaultApi.md#create_user) | **POST** /v1/indexes/{index_name}/users | Create a user for an index
-*DefaultApi* | [**delete_index**](cyborgdb/openapi_client_async/docs/DefaultApi.md#delete_index) | **POST** /v1/indexes/delete | Delete Encrypted Index
-*DefaultApi* | [**delete_user**](cyborgdb/openapi_client_async/docs/DefaultApi.md#delete_user) | **DELETE** /v1/indexes/{index_name}/users/{user_id} | Delete (revoke) a user
-*DefaultApi* | [**delete_vectors**](cyborgdb/openapi_client_async/docs/DefaultApi.md#delete_vectors) | **POST** /v1/vectors/delete | Delete Items from Encrypted Index
-*DefaultApi* | [**describe_index**](cyborgdb/openapi_client_async/docs/DefaultApi.md#describe_index) | **POST** /v1/indexes/describe | Describe Encrypted Index
-*DefaultApi* | [**get_training_status**](cyborgdb/openapi_client_async/docs/DefaultApi.md#get_training_status) | **GET** /v1/indexes/training-status | Get Training Status
-*DefaultApi* | [**get_vectors**](cyborgdb/openapi_client_async/docs/DefaultApi.md#get_vectors) | **POST** /v1/vectors/get | Get Items from Encrypted Index
-*DefaultApi* | [**health_check**](cyborgdb/openapi_client_async/docs/DefaultApi.md#health_check) | **GET** /v1/health | Health check endpoint
-*DefaultApi* | [**list_embedding_models**](cyborgdb/openapi_client_async/docs/DefaultApi.md#list_embedding_models) | **GET** /v1/embedding-models | List Supported Embedding Models
-*DefaultApi* | [**list_ids**](cyborgdb/openapi_client_async/docs/DefaultApi.md#list_ids) | **POST** /v1/vectors/list_ids | List all IDs in an index
-*DefaultApi* | [**list_indexes**](cyborgdb/openapi_client_async/docs/DefaultApi.md#list_indexes) | **GET** /v1/indexes/list | List Encrypted Indexes
-*DefaultApi* | [**list_users**](cyborgdb/openapi_client_async/docs/DefaultApi.md#list_users) | **GET** /v1/indexes/{index_name}/users | List an index&#39;s users
-*DefaultApi* | [**num_vectors**](cyborgdb/openapi_client_async/docs/DefaultApi.md#num_vectors) | **POST** /v1/vectors/num_vectors | Get the number of vectors in an index
-*DefaultApi* | [**query_metadata**](cyborgdb/openapi_client_async/docs/DefaultApi.md#query_metadata) | **POST** /v1/vectors/query_metadata | Query an Encrypted Index by Metadata Only
-*DefaultApi* | [**query_vectors**](cyborgdb/openapi_client_async/docs/DefaultApi.md#query_vectors) | **POST** /v1/vectors/query | Query Encrypted Index
-*DefaultApi* | [**query_vectors_binary**](cyborgdb/openapi_client_async/docs/DefaultApi.md#query_vectors_binary) | **POST** /v1/vectors/query_binary | Query Encrypted Index (Binary Format)
-*DefaultApi* | [**train_index**](cyborgdb/openapi_client_async/docs/DefaultApi.md#train_index) | **POST** /v1/indexes/train | Train Encrypted index
-*DefaultApi* | [**upsert_vectors**](cyborgdb/openapi_client_async/docs/DefaultApi.md#upsert_vectors) | **POST** /v1/vectors/upsert | Add Items to Encrypted Index
-*DefaultApi* | [**upsert_vectors_binary**](cyborgdb/openapi_client_async/docs/DefaultApi.md#upsert_vectors_binary) | **POST** /v1/vectors/upsert_binary | Add Items to Encrypted Index (Binary Format)
+*CollectionsApi* | [**create_collection**](cyborgdb/openapi_client_async/docs/CollectionsApi.md#create_collection) | **POST** /v1/collections/create | Create Encrypted Collection
+*CollectionsApi* | [**delete_collection**](cyborgdb/openapi_client_async/docs/CollectionsApi.md#delete_collection) | **POST** /v1/collections/delete | Delete Encrypted Collection
+*CollectionsApi* | [**describe_collection**](cyborgdb/openapi_client_async/docs/CollectionsApi.md#describe_collection) | **POST** /v1/collections/describe | Describe Encrypted Collection
+*CollectionsApi* | [**get_training_status**](cyborgdb/openapi_client_async/docs/CollectionsApi.md#get_training_status) | **GET** /v1/collections/training-status | Get Training Status
+*CollectionsApi* | [**list_collections**](cyborgdb/openapi_client_async/docs/CollectionsApi.md#list_collections) | **GET** /v1/collections/list | List Encrypted Collections
+*CollectionsApi* | [**train_collection**](cyborgdb/openapi_client_async/docs/CollectionsApi.md#train_collection) | **POST** /v1/collections/train | Train Encrypted Collection
+*ServiceApi* | [**health_check**](cyborgdb/openapi_client_async/docs/ServiceApi.md#health_check) | **GET** /v1/health | Health check endpoint
+*ServiceApi* | [**list_embedding_models**](cyborgdb/openapi_client_async/docs/ServiceApi.md#list_embedding_models) | **GET** /v1/embedding-models | List Supported Embedding Models
+*UsersApi* | [**create_user**](cyborgdb/openapi_client_async/docs/UsersApi.md#create_user) | **POST** /v1/collections/{collection_name}/users | Create a user for a collection
+*UsersApi* | [**delete_user**](cyborgdb/openapi_client_async/docs/UsersApi.md#delete_user) | **DELETE** /v1/collections/{collection_name}/users/{user_id} | Delete (revoke) a user
+*UsersApi* | [**list_users**](cyborgdb/openapi_client_async/docs/UsersApi.md#list_users) | **GET** /v1/collections/{collection_name}/users | List a collection&#39;s users
+*VectorsApi* | [**delete_vectors**](cyborgdb/openapi_client_async/docs/VectorsApi.md#delete_vectors) | **POST** /v1/vectors/delete | Delete Items from Encrypted Collection
+*VectorsApi* | [**get_vectors**](cyborgdb/openapi_client_async/docs/VectorsApi.md#get_vectors) | **POST** /v1/vectors/get | Get Items from Encrypted Collection
+*VectorsApi* | [**list_ids**](cyborgdb/openapi_client_async/docs/VectorsApi.md#list_ids) | **POST** /v1/vectors/list_ids | List all IDs in a collection
+*VectorsApi* | [**num_vectors**](cyborgdb/openapi_client_async/docs/VectorsApi.md#num_vectors) | **POST** /v1/vectors/num_vectors | Get the number of vectors in a collection
+*VectorsApi* | [**query_metadata**](cyborgdb/openapi_client_async/docs/VectorsApi.md#query_metadata) | **POST** /v1/vectors/query_metadata | Query an Encrypted Collection by Metadata Only
+*VectorsApi* | [**query_vectors**](cyborgdb/openapi_client_async/docs/VectorsApi.md#query_vectors) | **POST** /v1/vectors/query | Query Encrypted Collection
+*VectorsApi* | [**query_vectors_binary**](cyborgdb/openapi_client_async/docs/VectorsApi.md#query_vectors_binary) | **POST** /v1/vectors/query_binary | Query Encrypted Collection (Binary Format)
+*VectorsApi* | [**upsert_vectors**](cyborgdb/openapi_client_async/docs/VectorsApi.md#upsert_vectors) | **POST** /v1/vectors/upsert | Add Items to Encrypted Collection
+*VectorsApi* | [**upsert_vectors_binary**](cyborgdb/openapi_client_async/docs/VectorsApi.md#upsert_vectors_binary) | **POST** /v1/vectors/upsert_binary | Add Items to Encrypted Collection (Binary Format)
 
 
 ## Documentation For Models
@@ -105,7 +105,10 @@ Class | Method | HTTP request | Description
  - [BinaryQueryRequest](cyborgdb/openapi_client_async/docs/BinaryQueryRequest.md)
  - [BinaryUpsertRequest](cyborgdb/openapi_client_async/docs/BinaryUpsertRequest.md)
  - [BinaryVectorBatch](cyborgdb/openapi_client_async/docs/BinaryVectorBatch.md)
- - [CreateIndexRequest](cyborgdb/openapi_client_async/docs/CreateIndexRequest.md)
+ - [CollectionInfo](cyborgdb/openapi_client_async/docs/CollectionInfo.md)
+ - [CollectionListResponse](cyborgdb/openapi_client_async/docs/CollectionListResponse.md)
+ - [CollectionOperationRequest](cyborgdb/openapi_client_async/docs/CollectionOperationRequest.md)
+ - [CreateCollectionRequest](cyborgdb/openapi_client_async/docs/CreateCollectionRequest.md)
  - [CreateUserRequest](cyborgdb/openapi_client_async/docs/CreateUserRequest.md)
  - [CreateUserResponse](cyborgdb/openapi_client_async/docs/CreateUserResponse.md)
  - [DeleteRequest](cyborgdb/openapi_client_async/docs/DeleteRequest.md)
@@ -116,9 +119,6 @@ Class | Method | HTTP request | Description
  - [GetRequest](cyborgdb/openapi_client_async/docs/GetRequest.md)
  - [GetResponse](cyborgdb/openapi_client_async/docs/GetResponse.md)
  - [GetResultItem](cyborgdb/openapi_client_async/docs/GetResultItem.md)
- - [IndexInfo](cyborgdb/openapi_client_async/docs/IndexInfo.md)
- - [IndexListResponse](cyborgdb/openapi_client_async/docs/IndexListResponse.md)
- - [IndexOperationRequest](cyborgdb/openapi_client_async/docs/IndexOperationRequest.md)
  - [ListIDsRequest](cyborgdb/openapi_client_async/docs/ListIDsRequest.md)
  - [ListIDsResponse](cyborgdb/openapi_client_async/docs/ListIDsResponse.md)
  - [ListUsersResponse](cyborgdb/openapi_client_async/docs/ListUsersResponse.md)

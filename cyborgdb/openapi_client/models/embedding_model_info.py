@@ -28,7 +28,7 @@ class EmbeddingModelInfo(BaseModel):
     A text embedding model the service can use for `embedding_model`.
     """ # noqa: E501
     name: StrictStr = Field(description="Canonical model name. The bare name, without the organization prefix, is also accepted, in any case.")
-    dimension: StrictInt = Field(description="Length of each embedding; indexes created with this model use it as their dimension.")
+    dimension: StrictInt = Field(description="Length of each embedding; collections created with this model use it as their dimension.")
     max_seq_length: StrictInt = Field(description="Longest input, in tokens, before truncation.")
     revision: StrictStr = Field(description="Pinned upstream revision of the model's weights.")
     normalize: StrictBool = Field(description="Whether the model's vectors are unit length, so cosine and inner product rank alike.")

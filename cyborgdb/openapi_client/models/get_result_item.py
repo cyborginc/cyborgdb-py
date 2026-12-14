@@ -25,13 +25,13 @@ from pydantic_core import to_jsonable_python
 
 class GetResultItem(BaseModel):
     """
-    Represents an individual item retrieved from the encrypted index.
+    Represents an individual item retrieved from the encrypted collection.
     """ # noqa: E501
     id: StrictStr = Field(description="The unique identifier of the item.")
-    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
-    contents: Optional[StrictStr] = Field(default=None, description="Text or associated content stored with the vector. Transported as a JSON string, so it must be valid UTF-8.")
+    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the collection's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
+    document: Optional[StrictStr] = Field(default=None, description="The item's text. Present when `include` asks for `document`, or omits `include`; an item stored without text returns an empty string.")
     vector: Optional[List[Union[StrictFloat, StrictInt]]] = Field(default=None, description="The vector representation of the item.")
-    __properties: ClassVar[List[str]] = ["id", "metadata", "contents", "vector"]
+    __properties: ClassVar[List[str]] = ["id", "metadata", "document", "vector"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -77,10 +77,10 @@ class GetResultItem(BaseModel):
         if self.metadata is None and "metadata" in self.model_fields_set:
             _dict['metadata'] = None
 
-        # set to None if contents (nullable) is None
+        # set to None if document (nullable) is None
         # and model_fields_set contains the field
-        if self.contents is None and "contents" in self.model_fields_set:
-            _dict['contents'] = None
+        if self.document is None and "document" in self.model_fields_set:
+            _dict['document'] = None
 
         # set to None if vector (nullable) is None
         # and model_fields_set contains the field
@@ -101,7 +101,7 @@ class GetResultItem(BaseModel):
         _obj = cls.model_validate({
             "id": obj.get("id"),
             "metadata": obj.get("metadata"),
-            "contents": obj.get("contents"),
+            "document": obj.get("document"),
             "vector": obj.get("vector")
         })
         return _obj

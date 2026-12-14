@@ -178,8 +178,8 @@ class ClientIntegrationTest(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.getenv("CYBORGDB_SERVICE_ROOT_KEY"),
-    "auth disabled (no CYBORGDB_SERVICE_ROOT_KEY) — the service accepts any key",
+    os.getenv("CYBORGDB_ROOT_API_KEY"),
+    "auth disabled (no CYBORGDB_ROOT_API_KEY) — the service accepts any key",
 )
 class AuthenticationErrorIntegrationTest(unittest.TestCase):
     """Integration test: wrong API key raises AuthenticationError.

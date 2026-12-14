@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from cyborgdb.openapi_client_async.models.metadata_result import MetadataResult
 from typing import Optional, Set
@@ -30,8 +30,7 @@ class QueryMetadataResponse(BaseModel):
     """ # noqa: E501
     results: Optional[List[MetadataResult]] = Field(default=None, description="Matching items, using core's row shape directly. On a `text=...` query each row is `{id, score}` in descending score order; on a filter-only query each row is `{id}` (no `score` key — there is nothing to score) following `order_by` when set, else an unordered subset.")
     ids: List[StrictStr] = Field(description="Matching item IDs, parallel to `results`. Retained for backward compatibility with callers that only read IDs.")
-    count: StrictInt = Field(description="Number of items returned.")
-    __properties: ClassVar[List[str]] = ["results", "ids", "count"]
+    __properties: ClassVar[List[str]] = ["results", "ids"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -92,8 +91,7 @@ class QueryMetadataResponse(BaseModel):
 
         _obj = cls.model_validate({
             "results": [MetadataResult.from_dict(_item) for _item in obj["results"]] if obj.get("results") is not None else None,
-            "ids": obj.get("ids"),
-            "count": obj.get("count")
+            "ids": obj.get("ids")
         })
         return _obj
 

@@ -18,7 +18,10 @@ __version__ = "1.0.0"
 
 # Define package exports
 __all__ = [
-    "DefaultApi",
+    "CollectionsApi",
+    "ServiceApi",
+    "UsersApi",
+    "VectorsApi",
     "ApiResponse",
     "ApiClient",
     "Configuration",
@@ -33,7 +36,10 @@ __all__ = [
     "BinaryQueryRequest",
     "BinaryUpsertRequest",
     "BinaryVectorBatch",
-    "CreateIndexRequest",
+    "CollectionInfo",
+    "CollectionListResponse",
+    "CollectionOperationRequest",
+    "CreateCollectionRequest",
     "CreateUserRequest",
     "CreateUserResponse",
     "DeleteRequest",
@@ -44,9 +50,6 @@ __all__ = [
     "GetRequest",
     "GetResponse",
     "GetResultItem",
-    "IndexInfo",
-    "IndexListResponse",
-    "IndexOperationRequest",
     "ListIDsRequest",
     "ListIDsResponse",
     "ListUsersResponse",
@@ -71,7 +74,10 @@ __all__ = [
 ]
 
 # import apis into sdk package
-from cyborgdb.openapi_client_async.api.default_api import DefaultApi as DefaultApi
+from cyborgdb.openapi_client_async.api.collections_api import CollectionsApi as CollectionsApi
+from cyborgdb.openapi_client_async.api.service_api import ServiceApi as ServiceApi
+from cyborgdb.openapi_client_async.api.users_api import UsersApi as UsersApi
+from cyborgdb.openapi_client_async.api.vectors_api import VectorsApi as VectorsApi
 
 # import ApiClient
 from cyborgdb.openapi_client_async.api_response import ApiResponse as ApiResponse
@@ -90,7 +96,10 @@ from cyborgdb.openapi_client_async.models.binary_query_batch import BinaryQueryB
 from cyborgdb.openapi_client_async.models.binary_query_request import BinaryQueryRequest as BinaryQueryRequest
 from cyborgdb.openapi_client_async.models.binary_upsert_request import BinaryUpsertRequest as BinaryUpsertRequest
 from cyborgdb.openapi_client_async.models.binary_vector_batch import BinaryVectorBatch as BinaryVectorBatch
-from cyborgdb.openapi_client_async.models.create_index_request import CreateIndexRequest as CreateIndexRequest
+from cyborgdb.openapi_client_async.models.collection_info import CollectionInfo as CollectionInfo
+from cyborgdb.openapi_client_async.models.collection_list_response import CollectionListResponse as CollectionListResponse
+from cyborgdb.openapi_client_async.models.collection_operation_request import CollectionOperationRequest as CollectionOperationRequest
+from cyborgdb.openapi_client_async.models.create_collection_request import CreateCollectionRequest as CreateCollectionRequest
 from cyborgdb.openapi_client_async.models.create_user_request import CreateUserRequest as CreateUserRequest
 from cyborgdb.openapi_client_async.models.create_user_response import CreateUserResponse as CreateUserResponse
 from cyborgdb.openapi_client_async.models.delete_request import DeleteRequest as DeleteRequest
@@ -101,9 +110,6 @@ from cyborgdb.openapi_client_async.models.field_error import FieldError as Field
 from cyborgdb.openapi_client_async.models.get_request import GetRequest as GetRequest
 from cyborgdb.openapi_client_async.models.get_response import GetResponse as GetResponse
 from cyborgdb.openapi_client_async.models.get_result_item import GetResultItem as GetResultItem
-from cyborgdb.openapi_client_async.models.index_info import IndexInfo as IndexInfo
-from cyborgdb.openapi_client_async.models.index_list_response import IndexListResponse as IndexListResponse
-from cyborgdb.openapi_client_async.models.index_operation_request import IndexOperationRequest as IndexOperationRequest
 from cyborgdb.openapi_client_async.models.list_ids_request import ListIDsRequest as ListIDsRequest
 from cyborgdb.openapi_client_async.models.list_ids_response import ListIDsResponse as ListIDsResponse
 from cyborgdb.openapi_client_async.models.list_users_response import ListUsersResponse as ListUsersResponse

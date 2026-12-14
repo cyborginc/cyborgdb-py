@@ -31,9 +31,9 @@ class BinaryVectorBatch(BaseModel):
     ids: List[Annotated[str, Field(min_length=1, strict=True)]] = Field(description="List of unique identifiers for each vector.")
     vectors_b64: StrictStr = Field(description="Base64-encoded float32 numpy array (shape: n_vectors x dimension).")
     dimension: StrictInt = Field(description="The dimension of each vector.")
-    metadata: Optional[List[Optional[Dict[str, Any]]]] = Field(default=None, description="Optional metadata for each vector.")
-    contents: Optional[List[Optional[StrictStr]]] = Field(default=None, description="Optional contents for each vector. Text or associated content stored with the vector. Transported as a JSON string, so it must be valid UTF-8.")
-    __properties: ClassVar[List[str]] = ["ids", "vectors_b64", "dimension", "metadata", "contents"]
+    metadata: Optional[List[Optional[Dict[str, Any]]]] = Field(default=None, description="Optional metadata for each vector: one entry per id, null for an item without.")
+    document: Optional[List[Optional[StrictStr]]] = Field(default=None, description="Optional text for each vector, stored and returned with it: one entry per id, null for an item without. A binary batch always carries its vectors, so these are never embedded. Transported as JSON strings, so each must be valid UTF-8.")
+    __properties: ClassVar[List[str]] = ["ids", "vectors_b64", "dimension", "metadata", "document"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -79,10 +79,10 @@ class BinaryVectorBatch(BaseModel):
         if self.metadata is None and "metadata" in self.model_fields_set:
             _dict['metadata'] = None
 
-        # set to None if contents (nullable) is None
+        # set to None if document (nullable) is None
         # and model_fields_set contains the field
-        if self.contents is None and "contents" in self.model_fields_set:
-            _dict['contents'] = None
+        if self.document is None and "document" in self.model_fields_set:
+            _dict['document'] = None
 
         return _dict
 
@@ -100,7 +100,7 @@ class BinaryVectorBatch(BaseModel):
             "vectors_b64": obj.get("vectors_b64"),
             "dimension": obj.get("dimension"),
             "metadata": obj.get("metadata"),
-            "contents": obj.get("contents")
+            "document": obj.get("document")
         })
         return _obj
 

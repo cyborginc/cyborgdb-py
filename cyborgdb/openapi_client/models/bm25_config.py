@@ -25,7 +25,7 @@ from pydantic_core import to_jsonable_python
 
 class BM25Config(BaseModel):
     """
-    BM25 scoring config an index reports back via `index_config()`.  Present only for indexes with at least one `full_text` field. `k1` and `b` are the tuning parameters supplied at create time (or their defaults); `analyzer_version` identifies the tokenizer/stemmer pipeline the corpus was indexed with.
+    BM25 scoring config a collection reports back on describe.  Present only for collections with at least one `full_text` field. `k1` and `b` are the tuning parameters supplied at create time (or their defaults); `analyzer_version` identifies the tokenizer/stemmer pipeline the corpus was indexed with.
     """ # noqa: E501
     k1: Union[StrictFloat, StrictInt]
     b: Union[StrictFloat, StrictInt]

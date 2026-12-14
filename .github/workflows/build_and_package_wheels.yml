@@ -105,7 +105,7 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CYBORGDB_API_KEY: "op://CyborgDB/CyborgDB ${{ needs.compute_version.outputs.env == 'dev' && 'Dev' || needs.compute_version.outputs.env == 'staging' && 'Staging' || 'Prod' }}/CYBORGDB_API_KEY_STANDARD"
+          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB ${{ needs.compute_version.outputs.env == 'dev' && 'Dev' || needs.compute_version.outputs.env == 'staging' && 'Staging' || 'Prod' }}/CYBORGDB_API_KEY_STANDARD"
 
       - name: Load CodeArtifact account ID from 1Password
         if: needs.compute_version.outputs.env != 'prod'
@@ -136,8 +136,10 @@ jobs:
           # Install optional test dependencies
           pip install sentence-transformers
           # For dev/staging, PIP_INDEX_URL points at CodeArtifact (PyPI upstream).
-          # For prod, it is unset and pip falls back to PyPI.
-          pip install "cyborgdb-service[embeddings]" --pre
+          # For prod, it is unset and pip falls back to PyPI. The version is the
+          # one the clients were generated from, so a release tag needs it
+          # published where that tag's environment installs from.
+          pip install "cyborgdb-service[embeddings]==$(tr -d '[:space:]' < .cyborgdb-service-version)"
 
       - name: Install SDK and test dependencies
         run: |
@@ -145,6 +147,9 @@ jobs:
           pip install pytest pytest-cov pytest-asyncio
 
       - name: Test
+        env:
+          # The key the tests' clients send; authentication is off, so any key works.
+          CYBORGDB_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
         run: |
           echo "=== Running Tests with local CyborgDB Service ==="
           # Set up environment for Standard

@@ -29,21 +29,24 @@ class QueryMetadataRequest(BaseModel):
     """
     Request model for a metadata query (no query vector), optionally with a BM25 full-text leg.
     """ # noqa: E501
-    text: Optional[StrictStr] = Field(default=None, description="Query text for a BM25 full-text leg. Requires an index with at least one full_text field. Omitted/empty leaves the query text-free.")
+    text: Optional[StrictStr] = Field(default=None, description="Query text for a BM25 full-text leg. Requires a collection with at least one full_text field. Omitted/empty leaves the query text-free.")
     text_fields: Optional[List[StrictStr]] = Field(default=None, description="full_text fields the text leg searches; omitted means all of them. Naming a non-full_text field raises.")
     text_field_weights: Optional[List[Union[StrictFloat, StrictInt]]] = Field(default=None, description="Per-field weights on the summed per-field BM25 scores, parallel to the searched fields. Omitted means 1.0 each.")
     require_all_terms: Optional[StrictBool] = Field(default=None, description="Require every query term to match (AND) instead of any (OR, the default).")
-    index_name: Annotated[str, Field(min_length=1, strict=True, max_length=128)] = Field(description="ID name")
-    index_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).")
-    filters: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
+    collection_name: Optional[Annotated[str, Field(min_length=1, strict=True, max_length=128)]] = Field(default=None, description="Name of the collection. Required (or its deprecated alias `index_name`).")
+    encryption_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).")
+    filters: Optional[Dict[str, Any]] = Field(default=None, description="Metadata filters as a JSON object; empty matches everything. Same operators as `/query` EXCEPT `$type`, and with one important difference: this endpoint resolves the filter entirely from the metadata index, with no post-filter fallback, so the collection's `metadata_schema` is enforced. `$regex` / `$contains` require a `pattern` field, and a field declared `filterable: false` cannot be filtered on at all — both raise 400. Use `/query` with a vector for those. Nested dot-paths (`loc.city`) are supported.")
     top_k: Optional[StrictInt] = Field(default=None, description="Cap on the number of ids returned; omit for all matches. Applied after `order_by`, so it yields the first N of the sorted result.")
     order_by: Optional[QueryMetadataRequestOrderBy] = None
     ascending: Optional[StrictBool] = Field(default=True, description="Sort direction when `order_by` is a field name. Ignored when `order_by` is a dict (the dict's sign wins).")
-    __properties: ClassVar[List[str]] = ["text", "text_fields", "text_field_weights", "require_all_terms", "index_name", "index_key", "filters", "top_k", "order_by", "ascending"]
+    __properties: ClassVar[List[str]] = ["text", "text_fields", "text_field_weights", "require_all_terms", "collection_name", "encryption_key", "filters", "top_k", "order_by", "ascending"]
 
-    @field_validator('index_name')
-    def index_name_validate_regular_expression(cls, value):
+    @field_validator('collection_name')
+    def collection_name_validate_regular_expression(cls, value):
         """Validates the regular expression"""
+        if value is None:
+            return value
+
         if not isinstance(value, str):
             value = str(value)
 
@@ -113,10 +116,10 @@ class QueryMetadataRequest(BaseModel):
         if self.require_all_terms is None and "require_all_terms" in self.model_fields_set:
             _dict['require_all_terms'] = None
 
-        # set to None if index_key (nullable) is None
+        # set to None if encryption_key (nullable) is None
         # and model_fields_set contains the field
-        if self.index_key is None and "index_key" in self.model_fields_set:
-            _dict['index_key'] = None
+        if self.encryption_key is None and "encryption_key" in self.model_fields_set:
+            _dict['encryption_key'] = None
 
         # set to None if filters (nullable) is None
         # and model_fields_set contains the field
@@ -149,8 +152,8 @@ class QueryMetadataRequest(BaseModel):
             "text_fields": obj.get("text_fields"),
             "text_field_weights": obj.get("text_field_weights"),
             "require_all_terms": obj.get("require_all_terms"),
-            "index_name": obj.get("index_name"),
-            "index_key": obj.get("index_key"),
+            "collection_name": obj.get("collection_name"),
+            "encryption_key": obj.get("encryption_key"),
             "filters": obj.get("filters"),
             "top_k": obj.get("top_k"),
             "order_by": QueryMetadataRequestOrderBy.from_dict(obj["order_by"]) if obj.get("order_by") is not None else None,

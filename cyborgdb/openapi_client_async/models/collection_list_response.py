@@ -23,12 +23,12 @@ from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
 
-class IndexListResponse(BaseModel):
+class CollectionListResponse(BaseModel):
     """
-    Response model for listing all indexes.
+    Response model for listing all collections.
     """ # noqa: E501
-    indexes: List[StrictStr] = Field(description="List of available index names.")
-    __properties: ClassVar[List[str]] = ["indexes"]
+    collections: List[StrictStr] = Field(description="Names of the available collections.")
+    __properties: ClassVar[List[str]] = ["collections"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -48,7 +48,7 @@ class IndexListResponse(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of IndexListResponse from a JSON string"""
+        """Create an instance of CollectionListResponse from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -73,7 +73,7 @@ class IndexListResponse(BaseModel):
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of IndexListResponse from a dict"""
+        """Create an instance of CollectionListResponse from a dict"""
         if obj is None:
             return None
 
@@ -81,7 +81,7 @@ class IndexListResponse(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "indexes": obj.get("indexes")
+            "collections": obj.get("collections")
         })
         return _obj
 

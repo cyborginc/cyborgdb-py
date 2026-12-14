@@ -162,7 +162,7 @@ class AsyncEncryptedIndex:
     def _request_headers(self) -> Dict[str, str]:
         """Build the request headers for data-path calls. Only includes
         ``X-API-Key`` when one is configured; when the service has auth
-        disabled (no ``CYBORGDB_SERVICE_ROOT_KEY`` set) the SDK can be
+        disabled (no ``CYBORGDB_ROOT_API_KEY`` set) the SDK can be
         constructed with no api_key and we must not send an empty
         header (and must not crash indexing into an empty config dict)."""
         return request_headers(self._api_client.configuration.api_key.get("X-API-Key"))

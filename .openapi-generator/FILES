@@ -1,6 +1,9 @@
 cyborgdb/openapi_client_async/__init__.py
 cyborgdb/openapi_client_async/api/__init__.py
-cyborgdb/openapi_client_async/api/default_api.py
+cyborgdb/openapi_client_async/api/collections_api.py
+cyborgdb/openapi_client_async/api/service_api.py
+cyborgdb/openapi_client_async/api/users_api.py
+cyborgdb/openapi_client_async/api/vectors_api.py
 cyborgdb/openapi_client_async/api_client.py
 cyborgdb/openapi_client_async/api_response.py
 cyborgdb/openapi_client_async/configuration.py
@@ -11,7 +14,10 @@ cyborgdb/openapi_client_async/models/binary_query_request.py
 cyborgdb/openapi_client_async/models/binary_upsert_request.py
 cyborgdb/openapi_client_async/models/binary_vector_batch.py
 cyborgdb/openapi_client_async/models/bm25_config.py
-cyborgdb/openapi_client_async/models/create_index_request.py
+cyborgdb/openapi_client_async/models/collection_info.py
+cyborgdb/openapi_client_async/models/collection_list_response.py
+cyborgdb/openapi_client_async/models/collection_operation_request.py
+cyborgdb/openapi_client_async/models/create_collection_request.py
 cyborgdb/openapi_client_async/models/create_user_request.py
 cyborgdb/openapi_client_async/models/create_user_response.py
 cyborgdb/openapi_client_async/models/delete_request.py
@@ -22,9 +28,6 @@ cyborgdb/openapi_client_async/models/field_error.py
 cyborgdb/openapi_client_async/models/get_request.py
 cyborgdb/openapi_client_async/models/get_response.py
 cyborgdb/openapi_client_async/models/get_result_item.py
-cyborgdb/openapi_client_async/models/index_info.py
-cyborgdb/openapi_client_async/models/index_list_response.py
-cyborgdb/openapi_client_async/models/index_operation_request.py
 cyborgdb/openapi_client_async/models/list_ids_request.py
 cyborgdb/openapi_client_async/models/list_ids_response.py
 cyborgdb/openapi_client_async/models/list_users_response.py

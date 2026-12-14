@@ -25,9 +25,9 @@ from pydantic_core import to_jsonable_python
 
 class NumVectorsResponse(BaseModel):
     """
-    Result of counting the vectors in an index.
+    Result of counting the vectors in a collection.
     """ # noqa: E501
-    result: StrictInt = Field(description="Number of vectors stored in the index.")
+    result: StrictInt = Field(description="Number of vectors stored in the collection.")
     __properties: ClassVar[List[str]] = ["result"]
 
     model_config = ConfigDict(

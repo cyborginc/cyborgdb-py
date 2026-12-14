@@ -29,7 +29,7 @@ class UpsertResponse(BaseModel):
     """ # noqa: E501
     status: Optional[StrictStr] = Field(default='success', description="Operation status.")
     message: StrictStr = Field(description="Descriptive success message.")
-    training_triggered: Optional[StrictBool] = Field(default=None, description="Present and true when this upsert queued the index for training.")
+    training_triggered: Optional[StrictBool] = Field(default=None, description="Present and true when this upsert queued the collection for training.")
     training_message: Optional[StrictStr] = Field(default=None, description="Why training was queued. Present only alongside training_triggered.")
     warning: Optional[StrictStr] = Field(default=None, description="The upsert succeeded but the follow-up training check did not. The vectors are stored; training was not queued.")
     __properties: ClassVar[List[str]] = ["status", "message", "training_triggered", "training_message", "warning"]

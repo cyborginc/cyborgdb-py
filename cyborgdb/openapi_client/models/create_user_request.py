@@ -25,7 +25,7 @@ from pydantic_core import to_jsonable_python
 
 class CreateUserRequest(BaseModel):
     """
-    Request model for minting a user API key scoped to one index.
+    Request model for minting a user API key scoped to one collection.
     """ # noqa: E501
     permissions: List[StrictStr] = Field(description="Subset of {\"read\", \"write\"}; at least one.")
     __properties: ClassVar[List[str]] = ["permissions"]

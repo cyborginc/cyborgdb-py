@@ -257,8 +257,8 @@ class TestCancellation:
 
 class TestAuthentication:
     @pytest.mark.skipif(
-        not os.getenv("CYBORGDB_SERVICE_ROOT_KEY"),
-        reason="auth disabled (no CYBORGDB_SERVICE_ROOT_KEY) — the service accepts any key",
+        not os.getenv("CYBORGDB_ROOT_API_KEY"),
+        reason="auth disabled (no CYBORGDB_ROOT_API_KEY) — the service accepts any key",
     )
     async def test_wrong_api_key_raises_authentication_error(self):
         async with AsyncClient(BASE_URL, api_key="WRONG_KEY") as client:

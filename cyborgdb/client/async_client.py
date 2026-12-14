@@ -79,7 +79,7 @@ class AsyncClient:
 
     - **Single service key** — the default; the one ``CYBORGDB_API_KEY`` the
       service was started with. Full access, no RBAC.
-    - **Root key** — when the service runs with ``CYBORGDB_SERVICE_ROOT_KEY`` set,
+    - **Root key** — when the service runs with ``CYBORGDB_ROOT_API_KEY`` set,
       RBAC is on. A client using the root key has admin access and can mint
       per-user keys via :meth:`AsyncEncryptedIndex.create_user`.
     - **User key** (``cdbk_...``) — minted by ``create_user`` and scoped to one
@@ -152,7 +152,7 @@ class AsyncClient:
     def _request_headers(self) -> Dict[str, str]:
         """Build the request headers for data-path calls. Only includes
         ``X-API-Key`` when one is configured; when the service has auth
-        disabled (no ``CYBORGDB_SERVICE_ROOT_KEY`` set) the SDK can be
+        disabled (no ``CYBORGDB_ROOT_API_KEY`` set) the SDK can be
         constructed with no api_key and we must not send an empty
         header (and must not crash indexing into an empty config dict)."""
         return request_headers(self.config.api_key.get("X-API-Key"))

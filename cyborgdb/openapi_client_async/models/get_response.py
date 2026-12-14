@@ -26,7 +26,7 @@ from pydantic_core import to_jsonable_python
 
 class GetResponse(BaseModel):
     """
-    Response model for retrieving multiple encrypted index items.
+    Response model for retrieving items from an encrypted collection.
     """ # noqa: E501
     results: List[GetResultItem] = Field(description="A list of retrieved items with requested fields.")
     __properties: ClassVar[List[str]] = ["results"]

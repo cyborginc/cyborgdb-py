@@ -1298,7 +1298,7 @@ class TestSDKConstructionOffline(unittest.TestCase):
 
     def test_client_constructs_without_api_key(self):
         """Client.__init__ must accept an absent api_key so the SDK can talk to
-        a service running with auth disabled (no ``CYBORGDB_SERVICE_ROOT_KEY``).
+        a service running with auth disabled (no ``CYBORGDB_ROOT_API_KEY``).
         The constructed client must not register an X-API-Key header, and
         ``_request_headers`` must omit the key entirely rather than send an
         empty string or KeyError on a missing config entry."""
