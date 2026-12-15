@@ -65,10 +65,40 @@ __all__ = [
     "Collection",
 ]
 
+
+def _legacy_create_fields(data: Dict[str, Any]) -> Dict[str, Any]:
+    """``index_name`` / ``index_key`` moved to ``collection_name`` /
+    ``encryption_key``: warns, and both names at once is a ValidationError."""
+    data = dict(data)
+    for old, new in (
+        ("index_name", "collection_name"),
+        ("index_key", "encryption_key"),
+    ):
+        if old in data:
+            data[new] = renamed_argument(
+                new, data.get(new), old, data.pop(old), stacklevel=5
+            )
+    return data
+
+
+class _CreateIndexRequest(CreateCollectionRequest):
+    """``CreateCollectionRequest`` that also takes the pre-v0.19 field names,
+    both when constructed and through ``from_dict``."""
+
+    def __init__(self, **data: Any) -> None:
+        super().__init__(**_legacy_create_fields(data))
+
+    @classmethod
+    def from_dict(cls, obj: Optional[Dict[str, Any]]):
+        if isinstance(obj, dict):
+            obj = _legacy_create_fields(obj)
+        return super().from_dict(obj)
+
+
 # Deprecated names still importable from this module, and what replaced them.
 _DEPRECATED_NAMES = {
     "EncryptedIndex": ("Collection", Collection),
-    "CreateIndexRequest": ("CreateCollectionRequest", CreateCollectionRequest),
+    "CreateIndexRequest": ("CreateCollectionRequest", _CreateIndexRequest),
 }
 
 

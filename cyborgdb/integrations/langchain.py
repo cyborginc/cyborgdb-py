@@ -434,7 +434,7 @@ try:
         def delete(
             self,
             ids: Optional[List[str]] = None,
-            delete_collection: bool = False,
+            delete_collection: Optional[bool] = None,
             *,
             delete_index: Optional[bool] = None,
         ) -> bool:
@@ -450,11 +450,11 @@ try:
             Returns:
                 True if operation succeeded, False otherwise
             """
-            # False is the default, so only True counts as passing the new name.
+            # None means not passed, so passing both names fails even with False.
             delete_collection = bool(
                 renamed_argument(
                     "delete_collection",
-                    delete_collection or None,
+                    delete_collection,
                     "delete_index",
                     delete_index,
                 )
@@ -824,18 +824,18 @@ try:
         async def adelete(
             self,
             ids: Optional[List[str]] = None,
-            delete_collection: bool = False,
+            delete_collection: Optional[bool] = None,
             *,
             delete_index: Optional[bool] = None,
         ) -> bool:
             """Async version of delete."""
             import asyncio
 
-            # False is the default, so only True counts as passing the new name.
+            # None means not passed, so passing both names fails even with False.
             delete_collection = bool(
                 renamed_argument(
                     "delete_collection",
-                    delete_collection or None,
+                    delete_collection,
                     "delete_index",
                     delete_index,
                 )

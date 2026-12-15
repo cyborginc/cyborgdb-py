@@ -97,7 +97,22 @@ def test_create_index_request_is_still_importable():
 
     with _deprecated("CreateIndexRequest"):
         from cyborgdb.client.client import CreateIndexRequest
-    assert CreateIndexRequest is CreateCollectionRequest
+    assert issubclass(CreateIndexRequest, CreateCollectionRequest)
+
+
+def test_create_index_request_maps_the_old_field_names():
+    with _deprecated("CreateIndexRequest"):
+        from cyborgdb.client.client import CreateIndexRequest
+    key = "ab" * 32
+    with pytest.warns(DeprecationWarning) as caught:
+        direct = CreateIndexRequest(index_name="c", index_key=key)
+        decoded = CreateIndexRequest.from_dict({"index_name": "c", "index_key": key})
+    assert {w.filename for w in caught} == {__file__}
+    assert len(caught) == 4
+    for request in (direct, decoded):
+        assert (request.collection_name, request.encryption_key) == ("c", key)
+    with pytest.raises(ValidationError):
+        CreateIndexRequest(index_name="c", collection_name="c")
 
 
 def test_old_names_are_not_star_exported():
@@ -224,13 +239,26 @@ def test_upsert_contents_key_warns_and_sends_document():
     assert "contents" not in item
 
 
-def test_upsert_item_with_both_keys_is_rejected():
+def test_upsert_item_with_conflicting_keys_is_rejected():
     api = MagicMock()
     with pytest.raises(ValidationError, match="'document'.*'contents'"):
         _collection(api).upsert(
-            [{"id": "a", "vector": [0.1], "document": "x", "contents": "x"}]
+            [{"id": "a", "vector": [0.1], "document": "x", "contents": "y"}]
         )
     assert api.method_calls == []
+
+
+def test_upsert_takes_an_item_read_back_by_get(no_warnings):
+    api = MagicMock()
+    _collection(api).upsert(
+        [
+            {"id": "a", "vector": [0.1], "document": "x", "contents": "x"},
+            {"id": "b", "vector": [0.1], "document": "é", "contents": "é".encode()},
+        ]
+    )
+    items = _sent_items(api)
+    assert [item["document"] for item in items] == ["x", "é"]
+    assert all("contents" not in item for item in items)
 
 
 def _sent_batch(api):
@@ -422,3 +450,15 @@ def test_store_delete_index_warns(monkeypatch):
     with _deprecated("delete_index"):
         assert store.delete(delete_index=True) is True
     store.collection.delete_collection.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "new, old", [(False, True), (True, False), (True, True), (False, False)]
+)
+def test_store_delete_rejects_both_names(monkeypatch, new, old):
+    store, _ = _store(monkeypatch, collection_name="c", encryption_key=KEY)
+    with pytest.raises(ValidationError):
+        store.delete(delete_collection=new, delete_index=old)
+    with pytest.raises(ValidationError):
+        asyncio.run(store.adelete(delete_collection=new, delete_index=old))
+    store.collection.delete_collection.assert_not_called()

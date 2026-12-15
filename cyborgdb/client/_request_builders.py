@@ -150,14 +150,34 @@ def _encode_document(value):
     return value
 
 
+def _same_text(a, b) -> bool:
+    """Whether two document values hold the same text: equal strings, or equal
+    bytes once a string is encoded as UTF-8."""
+    if a is b or a == b:
+        return True
+    if a is None or b is None:
+        return False
+    try:
+        as_bytes = [
+            v.encode("utf-8") if isinstance(v, str) else bytes(v) for v in (a, b)
+        ]
+    except (TypeError, ValueError, UnicodeEncodeError):
+        return False
+    return as_bytes[0] == as_bytes[1]
+
+
 def _item_document(item_dict: Dict[str, Any]):
     """The item's text, from ``document`` or its deprecated key ``contents``.
-    Returns ``(present, value)``; both keys at once is a ValidationError."""
+    Returns ``(present, value)``. Both keys with the same text is accepted, so
+    an item read back by ``get()`` (which carries both) can be upserted as is;
+    both with different text is a ValidationError."""
     if "contents" in item_dict:
         if "document" in item_dict:
+            if _same_text(item_dict["document"], item_dict["contents"]):
+                return True, item_dict["document"]
             raise ValidationError(
-                "an item has both 'document' and its deprecated name 'contents'; "
-                "use only 'document'"
+                "an item has both 'document' and its deprecated name 'contents', "
+                "with different text; use only 'document'"
             )
         warn_deprecated("the item key 'contents'", "'document'", stacklevel=5)
         return True, item_dict["contents"]

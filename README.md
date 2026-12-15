@@ -289,6 +289,8 @@ Results keep the old keys alongside the new ones for now: `get()` items carry
 `contents` next to `document`, `describe()` carries `index_name` next to
 `collection_name`, and `get_training_status()` carries `training_indexes` and
 `queued_indexes` next to `training_collections` and `queued_collections`.
+`get_training_status()` no longer returns `retrain_threshold`, and nothing
+replaces it: code that reads `status["retrain_threshold"]` now raises `KeyError`.
 
 ### Logging
 

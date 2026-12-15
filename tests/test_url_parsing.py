@@ -6,11 +6,15 @@ from unittest.mock import MagicMock, patch
 
 
 def _make_client(base_url, **kwargs):
-    with patch("cyborgdb.openapi_client.api_client.ApiClient") as mock_api_client:
-        mock_api_client.return_value = MagicMock()
-        from cyborgdb.client.client import Client
+    from cyborgdb.client.client import Client
 
-        return Client(base_url, **kwargs)
+    # Client.__init__ builds its transport through _GuardedApiClient; patching
+    # that name isolates the transport while the URL and SSL logic stay real.
+    with patch("cyborgdb.client.client._GuardedApiClient") as mock_api_client:
+        mock_api_client.return_value = MagicMock()
+        client = Client(base_url, **kwargs)
+    mock_api_client.assert_called_once_with(client.config)
+    return client
 
 
 class TestUrlParsing(unittest.TestCase):

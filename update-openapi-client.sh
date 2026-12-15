@@ -56,6 +56,12 @@ fetch_spec() {
     log="$WORK/service.log"
     mkdir -p "$data/disk" "$data/tmp"
     url="http://127.0.0.1:$port"
+    # The service starts from $data, so a relative path must be made absolute
+    # first; a bare command still resolves through PATH.
+    case "$bin" in
+        /*) ;;
+        */*) bin="$PWD/$bin" ;;
+    esac
 
     # A clean environment, so no CYBORGDB_* setting or config file from the
     # caller's shell (a KMS registry, a root key) can change what starts.
@@ -69,7 +75,9 @@ fetch_spec() {
         if ! kill -0 "$SERVICE_PID" 2>/dev/null; then
             break
         fi
-        if health="$(curl -fsS "$url/v1/health" 2>/dev/null)"; then
+        # Bounded, so a service that accepts but never answers can't stall
+        # the loop.
+        if health="$(curl -fsS --max-time 2 "$url/v1/health" 2>/dev/null)"; then
             break
         fi
         sleep 1
@@ -82,7 +90,7 @@ fetch_spec() {
 
     SOURCE="cyborgdb-service $(python3 -I -c 'import json, sys; print(json.loads(sys.argv[1]).get("version", "?"))' "$health")"
 
-    curl -fsS "$url/v1/openapi.json" -o "$WORK/served.json"
+    curl -fsS --max-time 30 "$url/v1/openapi.json" -o "$WORK/served.json"
     kill "$SERVICE_PID" 2>/dev/null || true
     wait "$SERVICE_PID" 2>/dev/null || true
     SERVICE_PID=""
@@ -120,24 +128,46 @@ def prune(node):
     if not isinstance(node, dict):
         return node
     out = {}
+    removed = set()
     for key, value in node.items():
         if key == "examples":
             continue
         if key == "properties" and isinstance(value, dict):
-            value = {name: schema for name, schema in value.items() if not deprecated(schema)}
+            removed = {name for name, schema in value.items() if deprecated(schema)}
+            value = {name: schema for name, schema in value.items() if name not in removed}
         out[key] = prune(value)
-    if isinstance(out.get("required"), list) and isinstance(out.get("properties"), dict):
-        out["required"] = [name for name in out["required"] if name in out["properties"]]
+    # Drop only the requirements of properties removed here; a required name
+    # with no direct property (one inherited through allOf, say) stays.
+    if isinstance(out.get("required"), list):
+        out["required"] = [name for name in out["required"] if name not in removed]
     return out
 
 
 with open(sys.argv[1], encoding="utf-8") as f:
     spec = json.load(f)
 
+def resolve_local(ref):
+    """A local Path Item reference ("#/components/pathItems/..."), resolved so
+    its operations are filtered like inline ones."""
+    node = spec
+    for part in ref[2:].split("/"):
+        part = part.replace("~1", "/").replace("~0", "~")
+        node = node.get(part) if isinstance(node, dict) else None
+    return node
+
+
 paths = {}
 for path, item in spec.get("paths", {}).items():
+    ref = item.get("$ref")
+    if isinstance(ref, str) and ref.startswith("#/"):
+        target = resolve_local(ref)
+        if isinstance(target, dict):
+            item = {**target, **{key: value for key, value in item.items() if key != "$ref"}}
     kept = {key: op for key, op in item.items() if not (key in HTTP_METHODS and deprecated(op))}
-    if any(key in HTTP_METHODS for key in kept):
+    # Drop a route only when it had operations and all were deprecated; a Path
+    # Item with no inline operations (only a $ref, say) stays.
+    had_ops = any(key in HTTP_METHODS for key in item)
+    if not had_ops or any(key in HTTP_METHODS for key in kept):
         paths[path] = kept
 spec["paths"] = paths
 
@@ -145,17 +175,18 @@ with open(sys.argv[2], "w", encoding="utf-8") as f:
     json.dump(prune(spec), f, indent=2, ensure_ascii=False)
 PY
 
-# The generator never deletes a file it no longer produces, so start empty;
-# a removed schema must not leave its model behind.
-for dir in "${GENERATED_DIRS[@]}"; do
-    rm -rf "$dir"
-done
+# Generate into an empty staging directory, so a removed schema can't leave
+# its model behind, and the tracked trees are replaced only once both runs
+# have succeeded.
+STAGE="$WORK/generated"
+mkdir -p "$STAGE"
+cp .openapi-generator-ignore "$STAGE/"
 
 generate() {
     npx --yes "$GENERATOR_CLI" generate \
         -i "$WORK/openapi.json" \
         -g python \
-        -o . \
+        -o "$STAGE" \
         --package-name "$1" \
         --additional-properties="$2"
 }
@@ -169,6 +200,11 @@ echo "Generating cyborgdb.openapi_client_async..."
 generate cyborgdb.openapi_client_async generateSourceCodeOnly=true,library=httpx
 
 # Not generated: marks the sync client as typed for type checkers (PEP 561).
-: > cyborgdb/openapi_client/py.typed
+: > "$STAGE/cyborgdb/openapi_client/py.typed"
+
+for dir in "${GENERATED_DIRS[@]}" .openapi-generator; do
+    rm -rf "$dir"
+    mv "$STAGE/$dir" "$dir"
+done
 
 echo "OpenAPI clients updated from $SOURCE."
