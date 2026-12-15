@@ -11,10 +11,12 @@ on:
 
 jobs:
   # The committed clients must be what update-openapi-client.sh generates from
-  # the pinned service (.cyborgdb-service-version): regenerate and fail on any
-  # change, including a file added or removed.
+  # the newest cyborgdb-service on CodeArtifact cyborg-dev, whose dev builds
+  # follow the service\'s main branch: regenerate and fail on any change,
+  # including a file added or removed. A service change to the contract fails
+  # this until the client is regenerated.
   generated:
-    name: generated client matches the pinned service
+    name: generated client matches the newest service
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -53,7 +55,7 @@ jobs:
         run: |
           changes="$(git status --porcelain)"
           if [ -n "$changes" ]; then
-            echo "::error::The committed OpenAPI clients differ from what update-openapi-client.sh generates from cyborgdb-service $(cat .cyborgdb-service-version). Run it and commit the result."
+            echo "::error::The committed OpenAPI clients differ from what update-openapi-client.sh generates from the newest cyborgdb-service. Run it and commit the result."
             echo "$changes"
             git diff --stat
             exit 1
@@ -196,9 +198,9 @@ jobs:
           # the much larger CUDA build.
           "$RUNNER_TEMP/service-venv/bin/pip" install torch --index-url https://download.pytorch.org/whl/cpu
           # PIP_INDEX_URL points at CodeArtifact (PyPI upstream), so the private
-          # build resolves from there. The version is the one the clients were
-          # generated from. Matches the cyborgdb-js and cyborgdb-go SDK workflows.
-          "$RUNNER_TEMP/service-venv/bin/pip" install "cyborgdb-service[embeddings,kms-aws]==$(tr -d '[:space:]' < .cyborgdb-service-version)"
+          # build resolves from there; --pre takes the newest dev build, as the
+          # generated job does. Matches the cyborgdb-js and cyborgdb-go SDK workflows.
+          "$RUNNER_TEMP/service-venv/bin/pip" install "cyborgdb-service[embeddings,kms-aws]" --pre
 
       - name: Install SDK and test dependencies
         id: install-sdk

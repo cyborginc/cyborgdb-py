@@ -154,8 +154,7 @@ jobs:
         run: |
           # The job can request an AWS token (id-token: write); install and build scripts don't need that ability.
           unset ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL
-          # The version the clients were generated from.
-          pip install "cyborgdb-service[embeddings,kms-aws]==$(tr -d '[:space:]' < .cyborgdb-service-version)"
+          pip install "cyborgdb-service[embeddings,kms-aws]" --pre
 
       # The runner starts and stops the service itself (--service); the service inherits
       # this step's env, so the KMS registry and BYOK credentials reach it.

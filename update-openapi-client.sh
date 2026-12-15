@@ -5,14 +5,16 @@
 #   ./update-openapi-client.sh
 #
 # CI runs this and fails if it changes anything, so the committed clients
-# always match the service version in .cyborgdb-service-version.
+# always match the newest cyborgdb-service on the package index.
 #
 # Where the spec comes from, first match wins:
 #   CYBORGDB_SPEC=path/to/openapi.json   a spec file, to try an unreleased contract
 #   CYBORGDB_SERVICE_BIN=path            an installed cyborgdb-service binary
-#   (neither)                            the pinned version, pip-installed into a
-#                                        throwaway venv; pip must reach the
-#                                        CodeArtifact index (PIP_INDEX_URL)
+#   (neither)                            the newest cyborgdb-service, pre-releases
+#                                        included, pip-installed into a throwaway
+#                                        venv; pip must reach the CodeArtifact
+#                                        index (PIP_INDEX_URL), whose dev builds
+#                                        follow the service's main branch
 # A service binary is started on a free port with its own empty data directory,
 # and the spec is read from GET /v1/openapi.json.
 #
@@ -32,9 +34,9 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 GENERATOR_CLI="@openapitools/openapi-generator-cli@2.44.1"  # the generator itself is pinned in openapitools.json
-PIN="$(tr -d '[:space:]' < .cyborgdb-service-version)"
 GENERATED_DIRS=(cyborgdb/openapi_client cyborgdb/openapi_client_async)
 
+SOURCE=""
 WORK="$(mktemp -d)"
 SERVICE_PID=""
 cleanup() {
@@ -78,14 +80,7 @@ fetch_spec() {
         exit 1
     fi
 
-    local served
-    served="$(python3 -I -c 'import json, sys; print(json.loads(sys.argv[1]).get("version", ""))' "$health")"
-    if [ "$served" != "$PIN" ]; then
-        echo "Warning: the service reports version '$served', but .cyborgdb-service-version pins '$PIN'" >&2
-        if [ -z "${CYBORGDB_SERVICE_BIN:-}" ]; then
-            exit 1
-        fi
-    fi
+    SOURCE="cyborgdb-service $(python3 -I -c 'import json, sys; print(json.loads(sys.argv[1]).get("version", "?"))' "$health")"
 
     curl -fsS "$url/v1/openapi.json" -o "$WORK/served.json"
     kill "$SERVICE_PID" 2>/dev/null || true
@@ -94,15 +89,16 @@ fetch_spec() {
 }
 
 if [ -n "${CYBORGDB_SPEC:-}" ]; then
-    echo "Spec: $CYBORGDB_SPEC (CYBORGDB_SPEC; the pin is not checked)"
+    echo "Spec: $CYBORGDB_SPEC (CYBORGDB_SPEC)"
+    SOURCE="$CYBORGDB_SPEC"
     cp "$CYBORGDB_SPEC" "$WORK/served.json"
 elif [ -n "${CYBORGDB_SERVICE_BIN:-}" ]; then
     echo "Spec: served by $CYBORGDB_SERVICE_BIN"
     fetch_spec "$CYBORGDB_SERVICE_BIN"
 else
-    echo "Spec: served by cyborgdb-service==$PIN"
+    echo "Spec: served by the newest cyborgdb-service"
     python3 -m venv "$WORK/venv"
-    "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check "cyborgdb-service==$PIN"
+    "$WORK/venv/bin/pip" install --quiet --disable-pip-version-check --pre cyborgdb-service
     fetch_spec "$WORK/venv/bin/cyborgdb-service"
 fi
 
@@ -175,4 +171,4 @@ generate cyborgdb.openapi_client_async generateSourceCodeOnly=true,library=httpx
 # Not generated: marks the sync client as typed for type checkers (PEP 561).
 : > cyborgdb/openapi_client/py.typed
 
-echo "OpenAPI clients updated from cyborgdb-service $PIN."
+echo "OpenAPI clients updated from $SOURCE."

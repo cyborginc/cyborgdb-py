@@ -136,10 +136,8 @@ jobs:
           # Install optional test dependencies
           pip install sentence-transformers
           # For dev/staging, PIP_INDEX_URL points at CodeArtifact (PyPI upstream).
-          # For prod, it is unset and pip falls back to PyPI. The version is the
-          # one the clients were generated from, so a release tag needs it
-          # published where that tag's environment installs from.
-          pip install "cyborgdb-service[embeddings]==$(tr -d '[:space:]' < .cyborgdb-service-version)"
+          # For prod, it is unset and pip falls back to PyPI.
+          pip install "cyborgdb-service[embeddings]" --pre
 
       - name: Install SDK and test dependencies
         run: |
