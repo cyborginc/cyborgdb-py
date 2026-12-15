@@ -100,9 +100,21 @@ def test_create_index_request_is_still_importable():
     assert issubclass(CreateIndexRequest, CreateCollectionRequest)
 
 
-def test_create_index_request_maps_the_old_field_names():
+@pytest.mark.parametrize(
+    "module, models",
+    [
+        ("cyborgdb.client.client", "cyborgdb.openapi_client.models"),
+        ("cyborgdb.client.async_client", "cyborgdb.openapi_client_async.models"),
+    ],
+)
+def test_create_index_request_maps_the_old_field_names(module, models):
+    import importlib
+
     with _deprecated("CreateIndexRequest"):
-        from cyborgdb.client.client import CreateIndexRequest
+        CreateIndexRequest = importlib.import_module(module).CreateIndexRequest
+    assert issubclass(
+        CreateIndexRequest, importlib.import_module(models).CreateCollectionRequest
+    )
     key = "ab" * 32
     with pytest.warns(DeprecationWarning) as caught:
         direct = CreateIndexRequest(index_name="c", index_key=key)
@@ -203,18 +215,61 @@ def test_list_indexes_warns_and_lists_collections():
 
 
 # --- collection methods ------------------------------------------------------
+#
+# Each runs against Collection and AsyncCollection: the async methods repeat the
+# sync ones by hand, so both are checked, including where the warning points.
+
+# The generated-API calls the collection tests make, awaited on AsyncCollection.
+_ASYNC_CALLS = (
+    ("collections", "delete_collection"),
+    ("vectors", "upsert_vectors"),
+    ("vectors", "upsert_vectors_binary"),
+    ("vectors", "get_vectors"),
+    ("vectors", "query_vectors_without_preload_content"),
+)
 
 
-def test_index_name_property_warns():
-    collection = _collection(MagicMock())
+@pytest.fixture(params=["sync", "async"])
+def kind(request):
+    return request.param
+
+
+def _api(kind):
+    api = MagicMock()
+    if kind == "async":
+        for group, name in _ASYNC_CALLS:
+            setattr(getattr(api, group), name, AsyncMock())
+    return api
+
+
+def _collection(api, kind="sync"):
+    cls = AsyncCollection if kind == "async" else Collection
+    return cls("c", KEY, api, _api_client())
+
+
+def _call(collection, name, *args, **kwargs):
+    """Call a collection method; an async one is awaited from a coroutine
+    defined here, as callers do, so its warning points at this file."""
+    method = getattr(collection, name)
+    if isinstance(collection, AsyncCollection):
+
+        async def run():
+            return await method(*args, **kwargs)
+
+        return asyncio.run(run())
+    return method(*args, **kwargs)
+
+
+def test_index_name_property_warns(kind):
+    collection = _collection(_api(kind), kind)
     with _deprecated("index_name"):
         assert collection.index_name == "c"
 
 
-def test_delete_index_warns_and_deletes_the_collection():
-    api = MagicMock()
+def test_delete_index_warns_and_deletes_the_collection(kind):
+    api = _api(kind)
     with _deprecated("delete_index()"):
-        _collection(api).delete_index()
+        _call(_collection(api, kind), "delete_index")
     api.collections.delete_collection.assert_called_once()
 
 
@@ -224,37 +279,49 @@ def _sent_items(api):
     ]
 
 
-def test_upsert_document_does_not_warn(no_warnings):
-    api = MagicMock()
-    _collection(api).upsert([{"id": "a", "vector": [0.1], "document": "hi"}])
+def test_upsert_document_does_not_warn(kind, no_warnings):
+    api = _api(kind)
+    _call(
+        _collection(api, kind),
+        "upsert",
+        [{"id": "a", "vector": [0.1], "document": "hi"}],
+    )
     assert _sent_items(api)[0]["document"] == "hi"
 
 
-def test_upsert_contents_key_warns_and_sends_document():
-    api = MagicMock()
+def test_upsert_contents_key_warns_and_sends_document(kind):
+    api = _api(kind)
     with _deprecated("the item key 'contents'"):
-        _collection(api).upsert([{"id": "a", "vector": [0.1], "contents": "hi"}])
+        _call(
+            _collection(api, kind),
+            "upsert",
+            [{"id": "a", "vector": [0.1], "contents": "hi"}],
+        )
     item = _sent_items(api)[0]
     assert item["document"] == "hi"
     assert "contents" not in item
 
 
-def test_upsert_item_with_conflicting_keys_is_rejected():
-    api = MagicMock()
+def test_upsert_item_with_conflicting_keys_is_rejected(kind):
+    api = _api(kind)
     with pytest.raises(ValidationError, match="'document'.*'contents'"):
-        _collection(api).upsert(
-            [{"id": "a", "vector": [0.1], "document": "x", "contents": "y"}]
+        _call(
+            _collection(api, kind),
+            "upsert",
+            [{"id": "a", "vector": [0.1], "document": "x", "contents": "y"}],
         )
     assert api.method_calls == []
 
 
-def test_upsert_takes_an_item_read_back_by_get(no_warnings):
-    api = MagicMock()
-    _collection(api).upsert(
+def test_upsert_takes_an_item_read_back_by_get(kind, no_warnings):
+    api = _api(kind)
+    _call(
+        _collection(api, kind),
+        "upsert",
         [
             {"id": "a", "vector": [0.1], "document": "x", "contents": "x"},
             {"id": "b", "vector": [0.1], "document": "é", "contents": "é".encode()},
-        ]
+        ],
     )
     items = _sent_items(api)
     assert [item["document"] for item in items] == ["x", "é"]
@@ -266,27 +333,42 @@ def _sent_batch(api):
     return request["binary_upsert_request"].batch.to_dict()
 
 
-def test_upsert_binary_contents_warns_and_sends_document():
-    api = MagicMock()
+def test_upsert_binary_contents_warns_and_sends_document(kind):
+    api = _api(kind)
     vectors = np.zeros((2, 2), dtype=np.float32)
     with _deprecated("contents"):
-        _collection(api).upsert_binary(["a", "b"], vectors, contents=["x", None])
+        _call(
+            _collection(api, kind),
+            "upsert_binary",
+            ["a", "b"],
+            vectors,
+            contents=["x", None],
+        )
     assert _sent_batch(api)["document"] == ["x", ""]
 
 
-def test_upsert_binary_rejects_both_names():
-    api = MagicMock()
+def test_upsert_binary_rejects_both_names(kind):
+    api = _api(kind)
     vectors = np.zeros((1, 2), dtype=np.float32)
     with pytest.raises(ValidationError, match="contents.*documents"):
-        _collection(api).upsert_binary(["a"], vectors, documents=["x"], contents=["x"])
+        _call(
+            _collection(api, kind),
+            "upsert_binary",
+            ["a"],
+            vectors,
+            documents=["x"],
+            contents=["x"],
+        )
     assert api.method_calls == []
 
 
-def _query_api():
-    api = MagicMock()
-    raw = api.vectors.query_vectors_without_preload_content.return_value
-    raw.status = 200
-    raw.data = b'{"results": [{"id": "a", "distance": 0.5}]}'
+def _query_api(kind):
+    api = _api(kind)
+    body = b'{"results": [{"id": "a", "distance": 0.5}]}'
+    # The sync client reads status/data, the async one status_code/aread().
+    raw = MagicMock(status=200, status_code=200, data=body)
+    raw.aread = AsyncMock(return_value=body)
+    api.vectors.query_vectors_without_preload_content.return_value = raw
     return api
 
 
@@ -295,40 +377,42 @@ def _sent_query(api):
     return call.kwargs["query_request"]
 
 
-def test_query_contents_warns_and_sends_query_document():
-    api = _query_api()
+def test_query_contents_warns_and_sends_query_document(kind):
+    api = _query_api(kind)
     with _deprecated("query_contents"):
-        _collection(api).query(query_contents="hello", top_k=1)
+        _call(_collection(api, kind), "query", query_contents="hello", top_k=1)
     assert _sent_query(api).query_document == "hello"
 
 
-def test_query_rejects_both_names():
-    api = _query_api()
+def test_query_rejects_both_names(kind):
+    api = _query_api(kind)
     with pytest.raises(ValidationError):
-        _collection(api).query(query_document="a", query_contents="a")
+        _call(_collection(api, kind), "query", query_document="a", query_contents="a")
     assert api.method_calls == []
 
 
-def _get_api(document="text"):
-    api = MagicMock()
+def _get_api(kind, document="text"):
+    api = _api(kind)
     api.vectors.get_vectors.return_value = SimpleNamespace(
         results=[SimpleNamespace(id="a", vector=[0.1], document=document, metadata={})]
     )
     return api
 
 
-def test_get_defaults_to_document_and_keeps_the_contents_key(no_warnings):
-    api = _get_api()
-    [item] = _collection(api).get(["a"])
+def test_get_defaults_to_document_and_keeps_the_contents_key(kind, no_warnings):
+    api = _get_api(kind)
+    [item] = _call(_collection(api, kind), "get", ["a"])
     sent = api.vectors.get_vectors.call_args.kwargs["get_request"]
     assert sent.include == ["vector", "document", "metadata"]
     assert item["document"] == item["contents"] == "text"
 
 
-def test_get_include_contents_warns_and_asks_for_document():
-    api = _get_api()
+def test_get_include_contents_warns_and_asks_for_document(kind):
+    api = _get_api(kind)
     with _deprecated('include value "contents"'):
-        [item] = _collection(api).get(["a"], include=["contents", "document"])
+        [item] = _call(
+            _collection(api, kind), "get", ["a"], include=["contents", "document"]
+        )
     sent = api.vectors.get_vectors.call_args.kwargs["get_request"]
     assert sent.include == ["document"]
     assert item == {"id": "a", "document": "text", "contents": "text"}
@@ -385,21 +469,6 @@ def test_async_create_collection_rejects_both_key_names():
     client.api.collections.create_collection.assert_not_called()
 
 
-def test_async_delete_index_warns():
-    api = MagicMock()
-    api.collections.delete_collection = AsyncMock()
-    collection = AsyncCollection("c", KEY, api, _api_client())
-
-    async def run():
-        # Awaited from a coroutine here, as callers do, so the warning
-        # points at this line rather than at the event loop.
-        with _deprecated("delete_index()"):
-            await collection.delete_index()
-
-    asyncio.run(run())
-    api.collections.delete_collection.assert_awaited_once()
-
-
 # --- LangChain store ---------------------------------------------------------
 
 
@@ -438,6 +507,53 @@ def test_store_old_keywords_warn(monkeypatch):
     assert (created["collection_name"], created["encryption_key"]) == ("c", KEY)
     with _deprecated("index"):
         assert store.index is store.collection
+
+
+def test_from_texts_old_keywords_warn(monkeypatch):
+    store, client = _store(monkeypatch, collection_name="c", encryption_key=KEY)
+    cls = type(store)
+    client.reset_mock()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        built = cls.from_texts(
+            [],
+            "all-MiniLM-L6-v2",
+            index_name="c2",
+            index_key=KEY,
+            api_key="k",
+            dimension=4,
+        )
+    ours = [w for w in caught if issubclass(w.category, DeprecationWarning)]
+    assert sorted(str(w.message).split(" ")[0] for w in ours) == [
+        "index_key",
+        "index_name",
+    ]
+    assert {w.filename for w in ours} == {__file__}
+    assert built.collection_name == "c2"
+    created = client.create_collection.call_args.kwargs
+    assert (created["collection_name"], created["encryption_key"]) == ("c2", KEY)
+
+
+@pytest.mark.parametrize(
+    "old, new, value",
+    [
+        ("index_name", "collection_name", "c2"),
+        ("index_key", "encryption_key", b"k" * 32),
+    ],
+)
+def test_store_old_attributes_are_still_assignable(monkeypatch, old, new, value):
+    store, _ = _store(monkeypatch, collection_name="c", encryption_key=KEY)
+    with _deprecated(old):
+        setattr(store, old, value)
+    assert getattr(store, new) == value
+
+
+def test_store_index_is_still_assignable(monkeypatch):
+    store, _ = _store(monkeypatch, collection_name="c", encryption_key=KEY)
+    replacement = MagicMock()
+    with _deprecated("index"):
+        store.index = replacement
+    assert store.collection is replacement
 
 
 def test_store_rejects_both_names(monkeypatch):

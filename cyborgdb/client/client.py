@@ -33,7 +33,12 @@ from cyborgdb.client._request_builders import (
     validate_bm25_params,
     validate_encryption_key,
 )
-from cyborgdb._deprecation import renamed_argument, warn_deprecated
+from cyborgdb._deprecation import (
+    deprecated_module_getattr,
+    legacy_create_request,
+    renamed_argument,
+    warn_deprecated,
+)
 from cyborgdb.client._apis import ServiceApis
 from cyborgdb.client._response_guard import ResponseValidationGuard
 from cyborgdb.client.encrypted_index import Collection
@@ -66,33 +71,7 @@ __all__ = [
 ]
 
 
-def _legacy_create_fields(data: Dict[str, Any]) -> Dict[str, Any]:
-    """``index_name`` / ``index_key`` moved to ``collection_name`` /
-    ``encryption_key``: warns, and both names at once is a ValidationError."""
-    data = dict(data)
-    for old, new in (
-        ("index_name", "collection_name"),
-        ("index_key", "encryption_key"),
-    ):
-        if old in data:
-            data[new] = renamed_argument(
-                new, data.get(new), old, data.pop(old), stacklevel=5
-            )
-    return data
-
-
-class _CreateIndexRequest(CreateCollectionRequest):
-    """``CreateCollectionRequest`` that also takes the pre-v0.19 field names,
-    both when constructed and through ``from_dict``."""
-
-    def __init__(self, **data: Any) -> None:
-        super().__init__(**_legacy_create_fields(data))
-
-    @classmethod
-    def from_dict(cls, obj: Optional[Dict[str, Any]]):
-        if isinstance(obj, dict):
-            obj = _legacy_create_fields(obj)
-        return super().from_dict(obj)
+_CreateIndexRequest = legacy_create_request(CreateCollectionRequest)
 
 
 # Deprecated names still importable from this module, and what replaced them.
@@ -102,12 +81,7 @@ _DEPRECATED_NAMES = {
 }
 
 
-def __getattr__(name: str):
-    if name in _DEPRECATED_NAMES:
-        new_name, value = _DEPRECATED_NAMES[name]
-        warn_deprecated(name, new_name)
-        return value
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__getattr__ = deprecated_module_getattr(__name__, _DEPRECATED_NAMES)
 
 
 class Client:

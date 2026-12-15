@@ -22,7 +22,7 @@ from .exceptions import (
 # mirroring cyborgdb_core's public surface.
 from .client.encrypted_index import Collection, MetadataResult
 from .client.async_encrypted_index import AsyncCollection
-from ._deprecation import warn_deprecated as _warn_deprecated
+from ._deprecation import deprecated_module_getattr
 
 # Re-export demo functionality
 from .demo import get_demo_api_key
@@ -68,12 +68,7 @@ _DEPRECATED_NAMES = {
 }
 
 
-def __getattr__(name: str):
-    if name in _DEPRECATED_NAMES:
-        new_name, value = _DEPRECATED_NAMES[name]
-        _warn_deprecated(name, new_name)
-        return value
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+__getattr__ = deprecated_module_getattr(__name__, _DEPRECATED_NAMES)
 
 
 __all__ = [

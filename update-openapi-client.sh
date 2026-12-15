@@ -35,6 +35,8 @@ cd "$(dirname "$0")"
 
 GENERATOR_CLI="@openapitools/openapi-generator-cli@2.44.1"  # the generator itself is pinned in openapitools.json
 GENERATED_DIRS=(cyborgdb/openapi_client cyborgdb/openapi_client_async)
+# Written next to the packages, outside GENERATED_DIRS.
+GENERATED_FILES=(cyborgdb/openapi_client_README.md cyborgdb/openapi_client_async_README.md)
 
 SOURCE=""
 WORK="$(mktemp -d)"
@@ -213,9 +215,24 @@ generate cyborgdb.openapi_client_async generateSourceCodeOnly=true,library=httpx
 # Not generated: marks the sync client as typed for type checkers (PEP 561).
 : > "$STAGE/cyborgdb/openapi_client/py.typed"
 
+# Anything generated that isn't placed below would be lost with $WORK; fail
+# instead, before any tracked file is replaced.
+placed=(! -name .openapi-generator-ignore ! -path "$STAGE/.openapi-generator/*")
+for dir in "${GENERATED_DIRS[@]}"; do placed+=(! -path "$STAGE/$dir/*"); done
+for file in "${GENERATED_FILES[@]}"; do placed+=(! -path "$STAGE/$file"); done
+unplaced="$(find "$STAGE" -type f "${placed[@]}")"
+if [ -n "$unplaced" ]; then
+    echo "Error: the generator wrote files this script does not place:" >&2
+    echo "${unplaced//$STAGE\//}" >&2
+    exit 1
+fi
+
 for dir in "${GENERATED_DIRS[@]}" .openapi-generator; do
     rm -rf "$dir"
     mv "$STAGE/$dir" "$dir"
+done
+for file in "${GENERATED_FILES[@]}"; do
+    mv -f "$STAGE/$file" "$file"
 done
 
 echo "OpenAPI clients updated from $SOURCE."

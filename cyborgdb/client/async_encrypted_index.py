@@ -14,7 +14,11 @@ import httpx
 import numpy as np
 from pydantic import ValidationError as PydanticValidationError
 
-from cyborgdb._deprecation import renamed_argument, warn_deprecated
+from cyborgdb._deprecation import (
+    deprecated_module_getattr,
+    renamed_argument,
+    warn_deprecated,
+)
 from cyborgdb.client._apis import ServiceApis
 from cyborgdb.client._request_builders import (
     DEFAULT_GET_INCLUDE,
@@ -980,9 +984,7 @@ class AsyncCollection:
         )
 
 
-def __getattr__(name: str):
-    # AsyncEncryptedIndex is the deprecated name of AsyncCollection.
-    if name == "AsyncEncryptedIndex":
-        warn_deprecated("AsyncEncryptedIndex", "AsyncCollection")
-        return AsyncCollection
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# AsyncEncryptedIndex is the deprecated name of AsyncCollection.
+__getattr__ = deprecated_module_getattr(
+    __name__, {"AsyncEncryptedIndex": ("AsyncCollection", AsyncCollection)}
+)

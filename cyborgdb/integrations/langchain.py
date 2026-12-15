@@ -155,17 +155,32 @@ try:
             warn_deprecated("index_name", "collection_name")
             return self.collection_name
 
+        @index_name.setter
+        def index_name(self, value: str) -> None:
+            warn_deprecated("index_name", "collection_name")
+            self.collection_name = value
+
         @property
         def index_key(self) -> bytes:
             """Deprecated: use ``encryption_key``."""
             warn_deprecated("index_key", "encryption_key")
             return self.encryption_key
 
+        @index_key.setter
+        def index_key(self, value: bytes) -> None:
+            warn_deprecated("index_key", "encryption_key")
+            self.encryption_key = value
+
         @property
         def index(self) -> Collection:
             """Deprecated: use ``collection``."""
             warn_deprecated("index", "collection")
             return self.collection
+
+        @index.setter
+        def index(self, value: Collection) -> None:
+            warn_deprecated("index", "collection")
+            self.collection = value
 
         def _setup_embedding_model(
             self, embedding: Union[str, Embeddings, SentenceTransformer]

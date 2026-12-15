@@ -13,7 +13,11 @@ import numpy as np
 import urllib3.exceptions
 from pydantic import ValidationError as PydanticValidationError
 
-from cyborgdb._deprecation import renamed_argument, warn_deprecated
+from cyborgdb._deprecation import (
+    deprecated_module_getattr,
+    renamed_argument,
+    warn_deprecated,
+)
 from cyborgdb.client._apis import ServiceApis
 from cyborgdb.client._request_builders import (
     DEFAULT_GET_INCLUDE,
@@ -987,9 +991,7 @@ class Collection:
         )
 
 
-def __getattr__(name: str):
-    # EncryptedIndex is the deprecated name of Collection.
-    if name == "EncryptedIndex":
-        warn_deprecated("EncryptedIndex", "Collection")
-        return Collection
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# EncryptedIndex is the deprecated name of Collection.
+__getattr__ = deprecated_module_getattr(
+    __name__, {"EncryptedIndex": ("Collection", Collection)}
+)

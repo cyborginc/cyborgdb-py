@@ -30,7 +30,12 @@ from cyborgdb.client._request_builders import (
     validate_bm25_params,
     validate_encryption_key,
 )
-from cyborgdb._deprecation import renamed_argument, warn_deprecated
+from cyborgdb._deprecation import (
+    deprecated_module_getattr,
+    legacy_create_request,
+    renamed_argument,
+    warn_deprecated,
+)
 from cyborgdb.client._apis import ServiceApis
 from cyborgdb.client._response_guard import ResponseValidationGuard
 from cyborgdb.client.async_encrypted_index import AsyncCollection
@@ -44,18 +49,22 @@ from cyborgdb.exceptions import (
 
 logger = logging.getLogger(__name__)
 
+_CreateIndexRequest = legacy_create_request(CreateCollectionRequest)
+
 __all__ = [
     "AsyncClient",
     "AsyncCollection",
 ]
 
 
-def __getattr__(name: str):
-    # AsyncEncryptedIndex is the deprecated name of AsyncCollection.
-    if name == "AsyncEncryptedIndex":
-        warn_deprecated("AsyncEncryptedIndex", "AsyncCollection")
-        return AsyncCollection
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+# Deprecated names still importable from this module, and what replaced them.
+__getattr__ = deprecated_module_getattr(
+    __name__,
+    {
+        "AsyncEncryptedIndex": ("AsyncCollection", AsyncCollection),
+        "CreateIndexRequest": ("CreateCollectionRequest", _CreateIndexRequest),
+    },
+)
 
 
 # Everything translate_api_error maps onto the public taxonomy; pydantic
