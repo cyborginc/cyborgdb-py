@@ -29,12 +29,11 @@ import unittest
 import uuid
 
 import numpy as np
-import urllib3
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
 import cyborgdb
-from helpers import wait_for
+from helpers import service_up, wait_for
 from cyborgdb.openapi_client.models import CreateCollectionRequest
 
 load_dotenv(".env.local")
@@ -63,18 +62,7 @@ DIM = 64
 N_LISTS = 8
 
 
-def _service_up() -> bool:
-    """True when a CyborgDB service answers /v1/health at BASE_URL."""
-    try:
-        resp = urllib3.PoolManager().request(
-            "GET", f"{BASE_URL}/v1/health", timeout=2.0, retries=False
-        )
-        return resp.status == 200
-    except Exception:
-        return False
-
-
-SERVICE_UP = _service_up()
+SERVICE_UP = service_up(BASE_URL)
 
 
 class StoragePrecisionModelTest(unittest.TestCase):

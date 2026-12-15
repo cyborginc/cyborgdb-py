@@ -273,10 +273,9 @@ jobs:
 
       # RBAC pass. CYBORGDB_ROOT_API_KEY switches the service from "auth
       # disabled" to "auth required" for every request, so RBAC cannot share the
-      # service instance above — it needs its own, started with the key. The
-      # license key doubles as the root key, mirroring cyborgdb-service's
-      # e2e-test.yml, so this needs no additional secret. The tests' clients send
-      # it as their API key too.
+      # service instance above — it needs its own, started with the key. The root
+      # key is generated per run below: it is the operator's admin credential, not
+      # the license key; the service only requires it to be non-empty.
       #
       # Without this step tests/test_rbac_users.py skips on every run: its
       # skipUnless needs both a root key and a KMS slot, and only the KMS half
@@ -284,11 +283,9 @@ jobs:
       - name: RBAC tests
         if: ${{ !cancelled() && steps.install-sdk.outcome == 'success' }}
         env:
-          CYBORGDB_ROOT_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
-          CYBORGDB_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
-          # Same registry slots and BYOK credentials as the main test step —
-          # user keys resolve the index KEK server-side, so RBAC only works
-          # against a KMS-backed index.
+          # Same registry slots and BYOK credentials as the main test step:
+          # the live RBAC suite creates its indexes KMS-backed, so it needs a
+          # KMS slot. (User keys work on encryptionKey collections too.)
           CYBORGDB_KMS_NAME_REAL: aws-kms-self-test
           CYBORGDB_KMS_NAME_SM: aws-secrets-self-test
           CYBORGDB_CONFIG_FILE: ${{ runner.temp }}/cyborgdb.yaml
@@ -302,6 +299,13 @@ jobs:
           # As in the main test step: the static BYOK key must not be combined
           # with the OIDC session token left behind by the CodeArtifact step.
           unset AWS_SESSION_TOKEN
+
+          # Setting the root key turns authentication on. It is the operator's
+          # admin credential, not the license key; the service only requires it
+          # to be non-empty. A fresh one per run means no secret to manage.
+          CYBORGDB_ROOT_API_KEY="$(openssl rand -hex 32)"
+          echo "::add-mask::$CYBORGDB_ROOT_API_KEY"
+          export CYBORGDB_ROOT_API_KEY
 
           # Fail loudly rather than letting the suite skip silently — a skip
           # here would mean this setup broke and nobody noticed.

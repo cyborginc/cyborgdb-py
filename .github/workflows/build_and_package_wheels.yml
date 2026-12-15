@@ -145,9 +145,8 @@ jobs:
           pip install pytest pytest-cov pytest-asyncio
 
       - name: Test
-        env:
-          # The key the tests' clients send; authentication is off, so any key works.
-          CYBORGDB_API_KEY: ${{ env.CYBORGDB_LICENSE_KEY }}
+        # Authentication is off (no CYBORGDB_ROOT_API_KEY), so the tests' clients
+        # send no key. The service's license comes from CYBORGDB_LICENSE_KEY.
         run: |
           echo "=== Running Tests with local CyborgDB Service ==="
           # Set up environment for Standard

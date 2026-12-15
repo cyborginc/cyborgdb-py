@@ -24,9 +24,9 @@ require a configured kms.registry entry:
     the SM-fetched key).
 
 The SDK-supplied path needs no registry slot and is exercised live
-whenever ``CYBORGDB_API_KEY`` is set; it used to be gated on a
-``provider: none`` slot that has since been removed from the registry —
-strict mutex made that slot unreachable from the SDK anyway.
+whenever a service is reachable at ``CYBORGDB_BASE_URL``; it used to be
+gated on a ``provider: none`` slot that has since been removed from the
+registry — strict mutex made that slot unreachable from the SDK anyway.
 """
 
 import json
@@ -39,6 +39,7 @@ import numpy as np
 from dotenv import load_dotenv
 
 import cyborgdb
+from helpers import service_up
 
 
 load_dotenv(".env.local")
@@ -46,6 +47,7 @@ load_dotenv(".env.local")
 
 BASE_URL = os.getenv("CYBORGDB_BASE_URL", "http://localhost:8000")
 API_KEY = os.getenv("CYBORGDB_API_KEY", "")
+SERVICE_UP = service_up(BASE_URL)
 KMS_NAME_REAL = os.getenv("CYBORGDB_KMS_NAME_REAL")
 KMS_NAME_SM = os.getenv("CYBORGDB_KMS_NAME_SM")
 
@@ -172,8 +174,8 @@ class TestKMSSecretsManager(_RealKMSRoundTrip, unittest.TestCase):
 
 
 @unittest.skipUnless(
-    API_KEY,
-    "CYBORGDB_API_KEY not set — skipping SDK-supplied KEK round-trip.",
+    SERVICE_UP,
+    f"no CyborgDB service reachable at {BASE_URL} — skipping SDK-supplied KEK round-trip.",
 )
 class TestSDKSuppliedKEK(_KMSRoundTripBase, unittest.TestCase):
     """SDK-supplied KEK path: ``index_key`` alone, no ``kms_name``.
@@ -249,8 +251,8 @@ class TestKMSRealRejectsSDKKey(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    API_KEY,
-    "CYBORGDB_API_KEY not set — skipping strict-mutex coverage.",
+    SERVICE_UP,
+    f"no CyborgDB service reachable at {BASE_URL} — skipping strict-mutex coverage.",
 )
 class TestStrictMutexFiresBeforeSlotLookup(unittest.TestCase):
     """The ``kms_name`` + ``index_key`` mutex check runs before the
