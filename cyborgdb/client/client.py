@@ -319,7 +319,7 @@ class Client:
         )
         if encryption_key is None and kms_name is None:
             raise ValidationError(
-                "create_collection requires encryption_key, kms_name, or both"
+                "create_collection requires exactly one of encryption_key or kms_name"
             )
 
         if encryption_key is not None:
