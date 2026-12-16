@@ -94,22 +94,20 @@ class AsyncClient:
             results = await collection.query(query_vectors=vector, top_k=5)
 
     The ``api_key`` passed at construction is sent as the ``X-API-Key`` header
-    on every request and may be any of three kinds, depending on how the
-    service is deployed:
+    on every request. What it must be depends on how the service is deployed:
 
-    - **Single service key** — the default; the one ``CYBORGDB_API_KEY`` the
-      service was started with. Full access, no RBAC.
+    - **No authentication** — the default, when the service runs without
+      ``CYBORGDB_ROOT_API_KEY``. Every request is accepted, so ``api_key``
+      can be omitted.
     - **Root key** — when the service runs with ``CYBORGDB_ROOT_API_KEY`` set,
-      RBAC is on. A client using the root key has admin access and can mint
+      every request needs a key. The root key has admin access and can mint
       per-user keys via :meth:`AsyncCollection.create_user`.
     - **User key** (``cdbk_...``) — minted by ``create_user`` and scoped to one
       collection with ``read`` / ``write`` permissions enforced
       cryptographically. A user client calls ``load_collection(name)`` with
-      **no** ``encryption_key`` (the service resolves it), then performs the
-      data operations its permissions allow. User keys work only against
-      KMS-backed collections (the service must be able to resolve the key
-      server-side); a collection created with ``encryption_key`` has no
-      server-side key to resolve for a user.
+      **no** ``encryption_key``, then performs the data operations its
+      permissions allow. This works on both KMS-backed collections and those
+      created with ``encryption_key``.
     """
 
     def __init__(self, base_url, api_key: Optional[str] = None, verify_ssl=None):
