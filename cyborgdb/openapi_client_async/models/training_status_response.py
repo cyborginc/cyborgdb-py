@@ -17,24 +17,21 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
-from typing import Any, ClassVar, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
+from typing import Any, ClassVar, Dict, List
 from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
 
 class TrainingStatusResponse(BaseModel):
     """
-    Response model for retrieving the training status of indexes.
+    Response model for retrieving the training status of collections.
     """ # noqa: E501
-    training_indexes: List[StrictStr] = Field(description="List of index names currently being trained or queued.")
-    retrain_threshold: StrictInt = Field(description="Vector-count floor before the first training (was the retrain multiplier; field name kept stable for SDK compatibility).")
-    currently_training: Optional[StrictStr] = Field(default=None, description="Name of the index currently being trained.")
-    queued_indexes: Optional[List[Optional[StrictStr]]] = Field(default=None, description="List of indexes queued for training.")
-    worker_running: Optional[StrictBool] = Field(default=False, description="Whether the training worker thread is running.")
-    worker_pid: Optional[StrictInt] = Field(default=0, description="Deprecated - kept for backward compatibility with SDK.")
-    global_training: Optional[Dict[str, Any]] = Field(default=None, description="Deprecated - kept for backward compatibility with SDK.")
-    __properties: ClassVar[List[str]] = ["training_indexes", "retrain_threshold", "currently_training", "queued_indexes", "worker_running", "worker_pid", "global_training"]
+    training_collections: List[StrictStr] = Field(description="Collections being trained or queued for training.")
+    currently_training: StrictStr = Field(description="Name of the collection currently being trained, or `\"\"` when nothing is training.")
+    queued_collections: List[StrictStr] = Field(description="Collections queued for training.")
+    worker_running: StrictBool = Field(description="Whether the training worker thread is running.")
+    __properties: ClassVar[List[str]] = ["training_collections", "currently_training", "queued_collections", "worker_running"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -75,11 +72,6 @@ class TrainingStatusResponse(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # set to None if currently_training (nullable) is None
-        # and model_fields_set contains the field
-        if self.currently_training is None and "currently_training" in self.model_fields_set:
-            _dict['currently_training'] = None
-
         return _dict
 
     @classmethod
@@ -92,13 +84,10 @@ class TrainingStatusResponse(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "training_indexes": obj.get("training_indexes"),
-            "retrain_threshold": obj.get("retrain_threshold"),
+            "training_collections": obj.get("training_collections"),
             "currently_training": obj.get("currently_training"),
-            "queued_indexes": obj.get("queued_indexes"),
-            "worker_running": obj.get("worker_running") if obj.get("worker_running") is not None else False,
-            "worker_pid": obj.get("worker_pid") if obj.get("worker_pid") is not None else 0,
-            "global_training": obj.get("global_training")
+            "queued_collections": obj.get("queued_collections"),
+            "worker_running": obj.get("worker_running")
         })
         return _obj
 

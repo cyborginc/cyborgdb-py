@@ -74,12 +74,12 @@ class TestEmbeddingModelValidation(unittest.TestCase):
     def tearDown(self):
         for index in self.created:
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 
     def _create(self, **kwargs):
-        index = self.client.create_index(
+        index = self.client.create_collection(
             f"embed_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             **kwargs,
@@ -123,25 +123,25 @@ class TestEmbeddingRoundTrip(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = _client()
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"embed_rt_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             embedding_model=MODEL,
         )
         cls.index.upsert(
-            [{"id": doc_id, "contents": text} for doc_id, text in CORPUS.items()]
+            [{"id": doc_id, "document": text} for doc_id, text in CORPUS.items()]
         )
         wait_for_ids(cls.index, list(CORPUS))
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
     def _top_hit(self, text):
-        results = self.index.query(query_contents=text, top_k=1)
+        results = self.index.query(query_document=text, top_k=1)
         return results[0]["id"] if results else None
 
     def test_paraphrase_finds_the_right_document(self):
@@ -152,8 +152,8 @@ class TestEmbeddingRoundTrip(unittest.TestCase):
         self.assertEqual(self._top_hit("a storm is coming"), "weather")
 
     def test_contents_are_stored_alongside_the_vector(self):
-        row = self.index.get(["fox"], include=["contents"])[0]
-        self.assertEqual(row["contents"], CORPUS["fox"])
+        row = self.index.get(["fox"], include=["document"])[0]
+        self.assertEqual(row["document"], CORPUS["fox"])
 
     def test_embedded_vectors_have_the_models_dimension(self):
         row = self.index.get(["fox"], include=["vector"])[0]

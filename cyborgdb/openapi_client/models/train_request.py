@@ -26,20 +26,23 @@ from pydantic_core import to_jsonable_python
 
 class TrainRequest(BaseModel):
     """
-    Request model for training an index.
+    Request model for training a collection.
     """ # noqa: E501
-    index_name: Annotated[str, Field(min_length=1, strict=True, max_length=128)] = Field(description="ID name")
-    index_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).")
-    n_lists: Optional[StrictInt] = Field(default=None, description="Number of lists/clusters for the index. Default is auto.")
+    collection_name: Optional[Annotated[str, Field(min_length=1, strict=True, max_length=128)]] = Field(default=None, description="Name of the collection. Required (or its deprecated alias `index_name`).")
+    encryption_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).")
+    n_lists: Optional[StrictInt] = Field(default=None, description="Number of lists/clusters for the collection's index. Default is auto.")
     batch_size: Optional[StrictInt] = Field(default=None, description="Size of each batch for training. Default is 2048.")
     max_iters: Optional[StrictInt] = Field(default=None, description="Maximum iterations for training. Default is 100.")
     tolerance: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Convergence tolerance for training. Default is 1e-6.")
     max_memory: Optional[StrictInt] = Field(default=None, description="Maximum memory (MB) usage during training. Default is 0 (no limit).")
-    __properties: ClassVar[List[str]] = ["index_name", "index_key", "n_lists", "batch_size", "max_iters", "tolerance", "max_memory"]
+    __properties: ClassVar[List[str]] = ["collection_name", "encryption_key", "n_lists", "batch_size", "max_iters", "tolerance", "max_memory"]
 
-    @field_validator('index_name')
-    def index_name_validate_regular_expression(cls, value):
+    @field_validator('collection_name')
+    def collection_name_validate_regular_expression(cls, value):
         """Validates the regular expression"""
+        if value is None:
+            return value
+
         if not isinstance(value, str):
             value = str(value)
 
@@ -86,10 +89,10 @@ class TrainRequest(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # set to None if index_key (nullable) is None
+        # set to None if encryption_key (nullable) is None
         # and model_fields_set contains the field
-        if self.index_key is None and "index_key" in self.model_fields_set:
-            _dict['index_key'] = None
+        if self.encryption_key is None and "encryption_key" in self.model_fields_set:
+            _dict['encryption_key'] = None
 
         # set to None if n_lists (nullable) is None
         # and model_fields_set contains the field
@@ -128,8 +131,8 @@ class TrainRequest(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "index_name": obj.get("index_name"),
-            "index_key": obj.get("index_key"),
+            "collection_name": obj.get("collection_name"),
+            "encryption_key": obj.get("encryption_key"),
             "n_lists": obj.get("n_lists"),
             "batch_size": obj.get("batch_size"),
             "max_iters": obj.get("max_iters"),

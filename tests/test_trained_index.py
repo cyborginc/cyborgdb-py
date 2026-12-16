@@ -48,7 +48,7 @@ class TrainedIndexTestCase(unittest.TestCase):
         # `fruits` derives from the dataset's `list` field: ten terms, each in
         # ~35% of documents. Marking `string` full_text instead would make it
         # non-filterable and break the example-filter test below.
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"trained_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=cls.vectors.shape[1],
@@ -88,7 +88,7 @@ class TrainedIndexTestCase(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 

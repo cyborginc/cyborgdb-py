@@ -105,7 +105,7 @@ jobs:
           export-env: true
         env:
           OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_TOKEN }}
-          CYBORGDB_API_KEY: "op://CyborgDB/CyborgDB ${{ needs.compute_version.outputs.env == 'dev' && 'Dev' || needs.compute_version.outputs.env == 'staging' && 'Staging' || 'Prod' }}/CYBORGDB_API_KEY_STANDARD"
+          CYBORGDB_LICENSE_KEY: "op://CyborgDB/CyborgDB ${{ needs.compute_version.outputs.env == 'dev' && 'Dev' || needs.compute_version.outputs.env == 'staging' && 'Staging' || 'Prod' }}/CYBORGDB_API_KEY_STANDARD"
 
       - name: Load CodeArtifact account ID from 1Password
         if: needs.compute_version.outputs.env != 'prod'
@@ -145,6 +145,8 @@ jobs:
           pip install pytest pytest-cov pytest-asyncio
 
       - name: Test
+        # Authentication is off (no CYBORGDB_ROOT_API_KEY), so the tests' clients
+        # send no key. The service's license comes from CYBORGDB_LICENSE_KEY.
         run: |
           echo "=== Running Tests with local CyborgDB Service ==="
           # Set up environment for Standard

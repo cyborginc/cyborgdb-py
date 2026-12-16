@@ -10,8 +10,21 @@ actually matters and fail with a useful message if it never arrives.
 
 import time
 
+import urllib3
+
 DEFAULT_TIMEOUT = 30.0
 POLL_INTERVAL = 0.2
+
+
+def service_up(base_url: str) -> bool:
+    """True when a CyborgDB service answers /v1/health at base_url."""
+    try:
+        resp = urllib3.PoolManager().request(
+            "GET", f"{base_url}/v1/health", timeout=2.0, retries=False
+        )
+        return resp.status == 200
+    except Exception:
+        return False
 
 
 def wait_for_ids(index, expected_ids, timeout=DEFAULT_TIMEOUT):

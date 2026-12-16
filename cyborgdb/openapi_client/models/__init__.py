@@ -18,7 +18,10 @@ from cyborgdb.openapi_client.models.binary_query_batch import BinaryQueryBatch
 from cyborgdb.openapi_client.models.binary_query_request import BinaryQueryRequest
 from cyborgdb.openapi_client.models.binary_upsert_request import BinaryUpsertRequest
 from cyborgdb.openapi_client.models.binary_vector_batch import BinaryVectorBatch
-from cyborgdb.openapi_client.models.create_index_request import CreateIndexRequest
+from cyborgdb.openapi_client.models.collection_info import CollectionInfo
+from cyborgdb.openapi_client.models.collection_list_response import CollectionListResponse
+from cyborgdb.openapi_client.models.collection_operation_request import CollectionOperationRequest
+from cyborgdb.openapi_client.models.create_collection_request import CreateCollectionRequest
 from cyborgdb.openapi_client.models.create_user_request import CreateUserRequest
 from cyborgdb.openapi_client.models.create_user_response import CreateUserResponse
 from cyborgdb.openapi_client.models.delete_request import DeleteRequest
@@ -29,9 +32,6 @@ from cyborgdb.openapi_client.models.field_error import FieldError
 from cyborgdb.openapi_client.models.get_request import GetRequest
 from cyborgdb.openapi_client.models.get_response import GetResponse
 from cyborgdb.openapi_client.models.get_result_item import GetResultItem
-from cyborgdb.openapi_client.models.index_info import IndexInfo
-from cyborgdb.openapi_client.models.index_list_response import IndexListResponse
-from cyborgdb.openapi_client.models.index_operation_request import IndexOperationRequest
 from cyborgdb.openapi_client.models.list_ids_request import ListIDsRequest
 from cyborgdb.openapi_client.models.list_ids_response import ListIDsResponse
 from cyborgdb.openapi_client.models.list_users_response import ListUsersResponse

@@ -1,4 +1,4 @@
-"""Offline unit tests for AsyncClient / AsyncEncryptedIndex (no service).
+"""Offline unit tests for AsyncClient / AsyncCollection (no service).
 
 The transport is stubbed at the HTTP-library boundary in both clients:
 urllib3's pool manager for the sync client, an httpx MockTransport for the
@@ -15,7 +15,7 @@ import httpx
 import numpy as np
 import pytest
 
-from cyborgdb import AsyncClient, AsyncEncryptedIndex, Client, EncryptedIndex
+from cyborgdb import AsyncClient, AsyncCollection, Client, Collection
 from cyborgdb.exceptions import (
     AuthenticationError,
     ConflictError,
@@ -35,7 +35,16 @@ KEY = b"\x01" * 32
 BASE_URL = "http://api.example.com"
 API_KEY = "test-key"
 
-CLIENT_IO_METHODS = ["create_index", "load_index", "list_indexes", "get_health"]
+CLIENT_IO_METHODS = [
+    "create_collection",
+    "load_collection",
+    "list_collections",
+    "get_health",
+    # Deprecated names.
+    "create_index",
+    "load_index",
+    "list_indexes",
+]
 INDEX_IO_METHODS = [
     "upsert",
     "upsert_binary",
@@ -45,6 +54,7 @@ INDEX_IO_METHODS = [
     "get",
     "train",
     "delete",
+    "delete_collection",
     "delete_index",
     "list_ids",
     "is_trained",
@@ -74,13 +84,13 @@ def _async_index(api=None):
     api_client = MagicMock()
     api_client.configuration.api_key = {}
     api_client.close = AsyncMock()
-    return AsyncEncryptedIndex("idx", KEY, api or MagicMock(), api_client)
+    return AsyncCollection("idx", KEY, api or MagicMock(), api_client)
 
 
 def _sync_index(api=None):
     api_client = MagicMock()
     api_client.configuration.api_key = {}
-    return EncryptedIndex("idx", KEY, api or MagicMock(), api_client)
+    return Collection("idx", KEY, api or MagicMock(), api_client)
 
 
 class _Recorder:
@@ -158,12 +168,12 @@ class TestCoroutineSurface:
 
     @pytest.mark.parametrize("name", INDEX_IO_METHODS + DESCRIPTOR_METHODS)
     def test_index_io_methods_are_coroutine_functions(self, name):
-        assert inspect.iscoroutinefunction(getattr(AsyncEncryptedIndex, name))
+        assert inspect.iscoroutinefunction(getattr(AsyncCollection, name))
 
     @pytest.mark.parametrize("name", ["close", "__aenter__", "__aexit__"])
     def test_lifecycle_methods_are_coroutine_functions(self, name):
         assert inspect.iscoroutinefunction(getattr(AsyncClient, name))
-        assert inspect.iscoroutinefunction(getattr(AsyncEncryptedIndex, name))
+        assert inspect.iscoroutinefunction(getattr(AsyncCollection, name))
 
     def test_generate_key_is_a_static_non_coroutine(self):
         assert isinstance(
@@ -172,10 +182,12 @@ class TestCoroutineSurface:
         assert not inspect.iscoroutinefunction(AsyncClient.generate_key)
         assert len(AsyncClient.generate_key()) == 32
 
-    @pytest.mark.parametrize("name", INDEX_IO_METHODS + ["index_name"])
+    @pytest.mark.parametrize(
+        "name", INDEX_IO_METHODS + ["collection_name", "index_name"]
+    )
     def test_async_index_mirrors_sync_signatures(self, name):
-        sync_attr = inspect.getattr_static(EncryptedIndex, name)
-        async_attr = inspect.getattr_static(AsyncEncryptedIndex, name)
+        sync_attr = inspect.getattr_static(Collection, name)
+        async_attr = inspect.getattr_static(AsyncCollection, name)
         if isinstance(sync_attr, property):
             assert isinstance(async_attr, property)
             return
@@ -196,8 +208,8 @@ class TestCoroutineSurface:
         )
         # The index constructors differ only in which generated DefaultApi /
         # ApiClient they annotate; names and defaults must match.
-        sync_params = inspect.signature(EncryptedIndex.__init__).parameters
-        async_params = inspect.signature(AsyncEncryptedIndex.__init__).parameters
+        sync_params = inspect.signature(Collection.__init__).parameters
+        async_params = inspect.signature(AsyncCollection.__init__).parameters
         assert list(sync_params) == list(async_params)
         assert [p.default for p in sync_params.values()] == [
             p.default for p in async_params.values()
@@ -214,9 +226,9 @@ class TestDescriptors:
 
     def test_index_name_is_a_plain_property(self):
         index = _async_index()
-        assert index.index_name == "idx"
+        assert index.collection_name == "idx"
         assert isinstance(
-            inspect.getattr_static(AsyncEncryptedIndex, "index_name"), property
+            inspect.getattr_static(AsyncCollection, "index_name"), property
         )
 
     @pytest.mark.asyncio
@@ -228,12 +240,14 @@ class TestDescriptors:
         ]
 
         sync_api = MagicMock()
-        sync_api.describe_index.side_effect = list(responses)
+        sync_api.collections.describe_collection.side_effect = list(responses)
         sync_index = _sync_index(sync_api)
         sync_seen = [sync_index.dimension, sync_index.dimension, sync_index.dimension]
 
         async_api = MagicMock()
-        async_api.describe_index = AsyncMock(side_effect=list(responses))
+        async_api.collections.describe_collection = AsyncMock(
+            side_effect=list(responses)
+        )
         async_index = _async_index(async_api)
         async_seen = [
             await async_index.dimension(),
@@ -243,20 +257,22 @@ class TestDescriptors:
 
         assert async_seen == sync_seen == [0, 8, 8]
         assert (
-            async_api.describe_index.call_count
-            == sync_api.describe_index.call_count
+            async_api.collections.describe_collection.call_count
+            == sync_api.collections.describe_collection.call_count
             == 2
         )
 
     @pytest.mark.asyncio
     async def test_metric_caching_matches_sync(self):
         sync_api = MagicMock()
-        sync_api.describe_index.return_value = _describe_response(metric="cosine")
+        sync_api.collections.describe_collection.return_value = _describe_response(
+            metric="cosine"
+        )
         sync_index = _sync_index(sync_api)
         sync_seen = [sync_index.metric, sync_index.metric]
 
         async_api = MagicMock()
-        async_api.describe_index = AsyncMock(
+        async_api.collections.describe_collection = AsyncMock(
             return_value=_describe_response(metric="cosine")
         )
         async_index = _async_index(async_api)
@@ -264,19 +280,21 @@ class TestDescriptors:
 
         assert async_seen == sync_seen == ["cosine", "cosine"]
         assert (
-            async_api.describe_index.call_count
-            == sync_api.describe_index.call_count
+            async_api.collections.describe_collection.call_count
+            == sync_api.collections.describe_collection.call_count
             == 1
         )
 
     @pytest.mark.asyncio
     async def test_n_lists_is_fetched_every_call(self):
         api = MagicMock()
-        api.describe_index = AsyncMock(return_value=_describe_response())
+        api.collections.describe_collection = AsyncMock(
+            return_value=_describe_response()
+        )
         index = _async_index(api)
         await index.n_lists()
         await index.n_lists()
-        assert api.describe_index.call_count == 2
+        assert api.collections.describe_collection.call_count == 2
 
     @pytest.mark.asyncio
     async def test_describe_errors_are_translated(self):
@@ -284,7 +302,7 @@ class TestDescriptors:
         exc.headers = {}
         exc.body = json.dumps({"detail": "index not found"})
         api = MagicMock()
-        api.describe_index = AsyncMock(side_effect=exc)
+        api.collections.describe_collection = AsyncMock(side_effect=exc)
         index = _async_index(api)
         for name in DESCRIPTOR_METHODS + ["is_trained"]:
             with pytest.raises(NotFoundError):
@@ -300,10 +318,10 @@ class TestWireParity:
             {
                 "id": "a",
                 "vector": [0.1, 0.2, 0.3],
-                "contents": b"\x00\x01",
+                "document": b"\x00\x01",
                 "metadata": {"tag": "x", "n": 1},
             },
-            {"id": "b", "vector": np.array([1.5, 2.5, 3.5]), "contents": "text"},
+            {"id": "b", "vector": np.array([1.5, 2.5, 3.5]), "document": "text"},
         ]
 
     @pytest.mark.asyncio
@@ -384,12 +402,12 @@ class TestWireParity:
     @staticmethod
     def _sync_index_on(recorder):
         client = _sync_client(recorder)
-        return EncryptedIndex("idx", KEY, client.api, client.api_client)
+        return Collection("idx", KEY, client.api, client.api_client)
 
     @staticmethod
     def _async_index_on(recorder):
         client = _async_client(recorder)
-        return AsyncEncryptedIndex("idx", KEY, client.api, client.api_client)
+        return AsyncCollection("idx", KEY, client.api, client.api_client)
 
     @staticmethod
     def _assert_same_request(sync_rec, async_rec, path, call=0):
@@ -418,7 +436,7 @@ class TestMalformedResponse:
 
     def test_sync_malformed_200_is_service_error(self):
         client = _sync_client(_Recorder(), body_for_path=self._empty_body)
-        index = EncryptedIndex("idx", KEY, client.api, client.api_client)
+        index = Collection("idx", KEY, client.api, client.api_client)
         with pytest.raises(ServiceError) as ctx:
             index.query_binary(np.zeros((1, 2), dtype=np.float32))
         self._assert_service_error(ctx.value)
@@ -435,7 +453,7 @@ class TestMalformedResponse:
         client = _sync_client(
             _Recorder(), body_for_path=lambda url: {"results": secret}
         )
-        index = EncryptedIndex("idx", KEY, client.api, client.api_client)
+        index = Collection("idx", KEY, client.api, client.api_client)
         with pytest.raises(ServiceError) as ctx:
             index.query_binary(np.zeros((1, 2), dtype=np.float32))
         for fragment in ("TOP-SECRET-VALUE", "SECRET-A", "SECRET-B"):
@@ -447,7 +465,7 @@ class TestMalformedResponse:
     @pytest.mark.asyncio
     async def test_async_malformed_200_is_service_error(self):
         client = _async_client(_Recorder(), body_for_path=self._empty_body)
-        index = AsyncEncryptedIndex("idx", KEY, client.api, client.api_client)
+        index = AsyncCollection("idx", KEY, client.api, client.api_client)
         with pytest.raises(ServiceError) as ctx:
             await index.query_binary(np.zeros((1, 2), dtype=np.float32))
         self._assert_service_error(ctx.value)
@@ -517,7 +535,7 @@ class TestErrorTranslation:
         )
         with pytest.raises(TransportError):
             await client.get_health()
-        index = AsyncEncryptedIndex("idx", KEY, client.api, client.api_client)
+        index = AsyncCollection("idx", KEY, client.api, client.api_client)
         with pytest.raises(TransportError):
             await index.query([0.1, 0.2])
         with pytest.raises(TransportError):
@@ -533,7 +551,7 @@ class TestErrorTranslation:
         client.api_client.rest_client.pool_manager = httpx.AsyncClient(
             transport=httpx.MockTransport(handler)
         )
-        index = AsyncEncryptedIndex("idx", KEY, client.api, client.api_client)
+        index = AsyncCollection("idx", KEY, client.api, client.api_client)
         with pytest.raises(AuthenticationError) as ctx:
             await index.query([0.1, 0.2])
         assert ctx.value.status_code == 403
@@ -558,7 +576,7 @@ class TestValidation:
             await index.upsert_binary(["a"], [[0.0, 1.0]])
         assert isinstance(ctx.value, TypeError)
         with pytest.raises(ValidationError):
-            await index.upsert_binary(["a", "b"], vectors, contents=["only one"])
+            await index.upsert_binary(["a", "b"], vectors, documents=["only one"])
         with pytest.raises(ValidationError):
             await index.upsert([{"vector": [0.1]}])
         with pytest.raises(ValidationError):
@@ -575,7 +593,7 @@ class TestValidation:
         index = _async_index()
         for call in (
             index.upsert([{"id": 123, "vector": [0.1]}]),
-            index.upsert([{"id": "a", "vector": [0.1], "contents": 123}]),
+            index.upsert([{"id": "a", "vector": [0.1], "document": 123}]),
             index.query(query_vectors=[0.1, 0.2], filters="nope"),
             index.query(),
             index.query_metadata(filters="nope", text="hello"),
@@ -590,11 +608,11 @@ class TestValidation:
     async def test_bad_index_key_is_rejected_before_any_request(self):
         client = AsyncClient(BASE_URL, api_key=API_KEY)
         with pytest.raises(ValidationError):
-            await client.create_index("idx", b"short", dimension=4)
+            await client.create_collection("idx", b"short", dimension=4)
         with pytest.raises(ValidationError):
-            await client.load_index("idx", b"short")
+            await client.load_collection("idx", b"short")
         with pytest.raises(ValidationError):
-            await client.create_index("idx")
+            await client.create_collection("idx")
 
 
 class TestLifecycle:
@@ -616,7 +634,7 @@ class TestLifecycle:
         pool = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: None))
         client = AsyncClient(BASE_URL, api_key=API_KEY)
         client.api_client.rest_client.pool_manager = pool
-        async with AsyncEncryptedIndex("idx", KEY, client.api, client.api_client):
+        async with AsyncCollection("idx", KEY, client.api, client.api_client):
             assert not pool.is_closed
         assert pool.is_closed
 

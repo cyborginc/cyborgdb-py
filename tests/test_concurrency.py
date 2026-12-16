@@ -82,7 +82,7 @@ def make_index(client, prefix="conc"):
     """Create a uniquely-named DiskIVF index and return (index, name, key)."""
     name = f"{prefix}_{uuid.uuid4().hex[:8]}"
     key = cyborgdb.Client.generate_key()
-    index = client.create_index(name, key, dimension=DIMENSION, metric="euclidean")
+    index = client.create_collection(name, key, dimension=DIMENSION, metric="euclidean")
     return index, name, key
 
 
@@ -105,19 +105,19 @@ class TestConcurrentUpserts(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = make_client()
-        cls.index, cls.index_name, cls.index_key = make_index(cls.client)
+        cls.index, cls.collection_name, cls.index_key = make_index(cls.client)
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
     def test_concurrent_upserts_no_data_loss(self):
         """
         10 threads each upsert 50 vectors (500 total) through one shared
-        EncryptedIndex. After all finish, every single ID must be present.
+        Collection. After all finish, every single ID must be present.
         Catches: request body corruption in shared ApiClient, dropped writes.
         """
         num_threads = 10
@@ -206,7 +206,7 @@ class TestConcurrentUpserts(unittest.TestCase):
 
     def test_concurrent_write_then_verify_per_thread(self):
         """
-        8 threads share one EncryptedIndex. Each upserts unique vectors
+        8 threads share one Collection. Each upserts unique vectors
         then reads them back via get() and verifies exact vector match.
         Catches: request body corruption, response routing errors on shared
         ApiClient under concurrency.
@@ -254,7 +254,7 @@ class TestConcurrentReadsAndWrites(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = make_client()
-        cls.index, cls.index_name, cls.index_key = make_index(cls.client)
+        cls.index, cls.collection_name, cls.index_key = make_index(cls.client)
         # Seed with initial data so queries have something to return
         upsert_batch(cls.index, "seed", count=100)
         wait_until(lambda: len(set(cls.index.list_ids())) >= 100)
@@ -262,7 +262,7 @@ class TestConcurrentReadsAndWrites(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -458,14 +458,14 @@ class TestErrorIsolationUnderLoad(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = make_client()
-        cls.index, cls.index_name, cls.index_key = make_index(cls.client)
+        cls.index, cls.collection_name, cls.index_key = make_index(cls.client)
         upsert_batch(cls.index, "base", count=50)
         wait_until(lambda: len(set(cls.index.list_ids())) >= 50)
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -549,7 +549,7 @@ class TestMultiIndexIsolation(unittest.TestCase):
     def tearDownClass(cls):
         for index, _, _ in cls.indexes:
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 
@@ -641,7 +641,7 @@ class TestConcurrentMultiIndexWrites(unittest.TestCase):
     def tearDownClass(cls):
         for index, _, _ in cls.indexes:
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 
@@ -726,12 +726,12 @@ class TestStressHighConcurrency(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = make_client()
-        cls.index, cls.index_name, cls.index_key = make_index(cls.client)
+        cls.index, cls.collection_name, cls.index_key = make_index(cls.client)
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -813,7 +813,7 @@ class TestIndexSwitchingFromOneThread(unittest.TestCase):
     def tearDownClass(cls):
         for index, _, _ in cls.indexes:
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 
@@ -891,13 +891,13 @@ class TestAsyncConcurrentOperations(unittest.TestCase):
     def setUpClass(cls):
         cls.base_url = BASE_URL
         cls.api_key = API_KEY
-        cls.index_name = f"async_conc_{uuid.uuid4().hex[:8]}"
+        cls.collection_name = f"async_conc_{uuid.uuid4().hex[:8]}"
         cls.index_key = cyborgdb.Client.generate_key()
         cls.embeddings = FixedDimensionEmbeddings(dimension=DIMENSION)
 
         cls.store = CyborgVectorStore(
-            index_name=cls.index_name,
-            index_key=cls.index_key,
+            collection_name=cls.collection_name,
+            encryption_key=cls.index_key,
             api_key=cls.api_key,
             base_url=cls.base_url,
             embedding=cls.embeddings,
@@ -908,7 +908,7 @@ class TestAsyncConcurrentOperations(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.store.delete(delete_index=True)
+            cls.store.delete(delete_collection=True)
         except Exception:
             pass
 

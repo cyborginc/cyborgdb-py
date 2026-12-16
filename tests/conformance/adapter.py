@@ -240,7 +240,7 @@ def encode_f32(vector):
 # ---------- handles ----------
 
 client_handles = {}  # handle name -> Client or AsyncClient
-index_handles = {}  # handle name -> EncryptedIndex or AsyncEncryptedIndex
+index_handles = {}  # handle name -> Collection or AsyncCollection
 
 
 def require_param(params, name):
@@ -415,8 +415,14 @@ def encode_item(item):
     for field, value in item.items():
         if field == "vector" and value is not None:
             row[field] = encode_f32(value)
+        elif field == "document":
+            # The protocol's name for the document.
+            row["contents"] = encode(contents_bytes(value))
         elif field == "contents":
-            row[field] = encode(contents_bytes(value))
+            # The SDK's deprecated copy of the document; sent once, from
+            # `document` when the row has both.
+            if "document" not in item:
+                row[field] = encode(contents_bytes(value))
         elif field == "metadata" and isinstance(value, str):
             row[field] = encode(json.loads(value))
         else:
@@ -450,7 +456,7 @@ def op_list_indexes(params):
     @param params `client`.
     @return The index names.
     """
-    return encode(sdk(lookup_client(params).list_indexes))
+    return encode(sdk(lookup_client(params).list_collections))
 
 
 def op_health(params):
@@ -466,7 +472,7 @@ def op_training_status(params):
     """@brief client.training_status.
 
     @param params `client`.
-    @return `{training_indexes, retrain_threshold}`.
+    @return The queue under its new and deprecated names.
     """
     return encode(sdk(lookup_client(params).get_training_status))
 
@@ -501,10 +507,10 @@ def op_create_index(params):
         "bm25_k1",
         "bm25_b",
         "embedding_model",
-        rename={"key": "index_key"},
+        rename={"key": "encryption_key"},
     )
     index_handles[handle_name] = sdk(
-        client.create_index, require_param(params, "name"), **settings
+        client.create_collection, require_param(params, "name"), **settings
     )
     return None
 
@@ -519,9 +525,9 @@ def op_load_index(params):
     handle_name = require_param(params, "as")
     reject_params(params, "user_id")
     index_handles[handle_name] = sdk(
-        client.load_index,
+        client.load_collection,
         require_param(params, "name"),
-        **pick_params(params, "key", rename={"key": "index_key"}),
+        **pick_params(params, "key", rename={"key": "encryption_key"}),
     )
     return None
 
@@ -536,7 +542,7 @@ def op_delete_index(params):
     @return None.
     """
     index = index_for_op(params, "key")
-    sdk(index.delete_index)
+    sdk(index.delete_collection)
     return None
 
 
@@ -557,6 +563,21 @@ def op_upsert(params):
     return None
 
 
+def sdk_item(item):
+    """@brief One upsert item with the protocol's `contents` as the SDK's
+    `document`.
+
+    @param item A protocol item; anything but a dict passes through for the
+        SDK to reject.
+    @return The SDK item.
+    """
+    if not isinstance(item, dict) or "contents" not in item:
+        return item
+    item = dict(item)
+    item["document"] = item.pop("contents")
+    return item
+
+
 def upsert_json(index, params):
     """@brief Upserts through `upsert`, which sends JSON.
 
@@ -566,7 +587,7 @@ def upsert_json(index, params):
         has no form for.
     """
     if "items" in params:
-        sdk(index.upsert, params["items"])
+        sdk(index.upsert, [sdk_item(item) for item in params["items"]])
         return
     ids = params["ids"]
     if "metadata" not in params:
@@ -618,9 +639,9 @@ def upsert_binary(index, params):
         if item.keys() - BINARY_ITEM_FIELDS:
             raise Unsupported("upsert_binary can't carry item fields beyond id/vector")
     columns = {}
-    for field in ("metadata", "contents"):
+    for field, column in (("metadata", "metadata"), ("contents", "documents")):
         if any(field in item for item in items):
-            columns[field] = [item.get(field) for item in items]
+            columns[column] = [item.get(field) for item in items]
     sdk(
         index.upsert_binary,
         [item["id"] for item in items],
@@ -636,9 +657,13 @@ def op_get(params):
     @return The rows, with vectors as `$f32` and contents as `$bytes`.
     """
     index = index_for_op(params, "key", "user_id")
-    rows = sdk(
-        index.get, require_param(params, "ids"), **pick_params(params, "include")
-    )
+    options = pick_params(params, "include")
+    if isinstance(options.get("include"), list):
+        # The protocol's `contents` is the SDK's `document`.
+        options["include"] = [
+            "document" if field == "contents" else field for field in options["include"]
+        ]
+    rows = sdk(index.get, require_param(params, "ids"), **options)
     return [encode_item(row) for row in rows]
 
 
@@ -667,17 +692,18 @@ def op_describe(params):
     """@brief index.describe.
 
     @param params `index`.
-    @return The SDK's describe dict, with `index_name` renamed to the contract's
-        `name`.
+    @return The SDK's describe dict, with `collection_name` renamed to the
+        contract's `name` and the deprecated `index_name` copy dropped.
     """
     index = index_for_op(params)
     described = sdk(index.describe)
-    return encode(
-        {
-            ("name" if field == "index_name" else field): value
-            for field, value in described.items()
-        }
-    )
+    names = ("collection_name", "index_name")
+    result = {f: v for f, v in described.items() if f not in names}
+    for field in names:
+        if field in described:
+            result["name"] = described[field]
+            break
+    return encode(result)
 
 
 def op_num_vectors(params):
@@ -743,7 +769,7 @@ def op_query(params):
         if "vectors" in params:
             options["query_vectors"] = json_vectors(params["vectors"])
         if "contents" in params:
-            options["query_contents"] = params["contents"]
+            options["query_document"] = params["contents"]
         results = sdk(index.query, **options)
     row_count = query_row_count(params.get("vectors"), params.get("contents"))
     return encode(one_list_per_row(results, row_count))

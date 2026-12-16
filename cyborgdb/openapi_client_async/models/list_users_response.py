@@ -26,9 +26,9 @@ from pydantic_core import to_jsonable_python
 
 class ListUsersResponse(BaseModel):
     """
-    Response model for listing an index's users.
+    Response model for listing a collection's users.
     """ # noqa: E501
-    users: List[UserInfo] = Field(description="The users scoped to the index.")
+    users: List[UserInfo] = Field(description="The users scoped to the collection.")
     __properties: ClassVar[List[str]] = ["users"]
 
     model_config = ConfigDict(

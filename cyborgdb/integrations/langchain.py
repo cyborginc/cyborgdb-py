@@ -24,8 +24,9 @@ try:
     # Import CyborgDB components
     from cyborgdb import (
         Client,
-        EncryptedIndex,
+        Collection,
     )
+    from cyborgdb._deprecation import renamed_argument, warn_deprecated
 
     class CyborgVectorStore(VectorStore):
         """
@@ -35,21 +36,23 @@ try:
         encrypted vector storage, supporting all standard vector store operations
         including similarity search, metadata filtering, and document management.
 
-        Note: Document content is currently stored in the metadata field with a
-        reserved key "_content" because the CyborgDB contents field expects a
-        specific object format. This approach ensures compatibility while keeping
-        the original metadata separate and accessible.
+        Note: Document content is stored in the metadata field under the
+        reserved key "_content". This keeps the original metadata separate and
+        accessible, and stays readable by stores written by earlier releases.
 
         Attributes:
-            index_name: Name of the CyborgDB index
-            index: The underlying EncryptedIndex instance
+            collection_name: Name of the CyborgDB collection
+            collection: The underlying Collection instance
             client: CyborgDB client instance
+
+        ``index_name``, ``index_key`` and ``index`` are deprecated names for
+        ``collection_name``, ``encryption_key`` and ``collection``.
         """
 
         @staticmethod
         def generate_key(save: bool = False) -> bytes:
             """
-            Generate a secure 32-byte key for use with CyborgDB indexes.
+            Generate a secure 32-byte encryption key for a CyborgDB collection.
 
             Returns:
                 bytes: A cryptographically secure 32-byte key.
@@ -57,49 +60,52 @@ try:
             return Client.generate_key(save=save)
 
         @staticmethod
-        def _validate_index_key(index_key: bytes) -> None:
+        def _validate_encryption_key(encryption_key: bytes) -> None:
             """
-            Validate that index_key is a proper 32-byte encryption key.
+            Validate that encryption_key is a proper 32-byte encryption key.
 
             Args:
-                index_key: The encryption key to validate
+                encryption_key: The encryption key to validate
 
             Raises:
-                TypeError: If index_key is not bytes type
-                ValueError: If index_key is not exactly 32 bytes
+                TypeError: If encryption_key is not bytes type
+                ValueError: If encryption_key is not exactly 32 bytes
             """
-            if not isinstance(index_key, bytes):
+            if not isinstance(encryption_key, bytes):
                 raise TypeError(
-                    f"index_key must be bytes, got {type(index_key).__name__}. "
+                    f"encryption_key must be bytes, got {type(encryption_key).__name__}. "
                     f"Use Client.generate_key() to create a secure 32-byte key."
                 )
 
-            if len(index_key) != 32:
+            if len(encryption_key) != 32:
                 raise ValueError(
-                    f"index_key must be exactly 32 bytes, got {len(index_key)} bytes. "
+                    f"encryption_key must be exactly 32 bytes, got {len(encryption_key)} bytes. "
                     f"Use Client.generate_key() to create a secure 32-byte key."
                 )
 
         def __init__(
             self,
-            index_name: str,
-            index_key: bytes,
-            api_key: Optional[str],
-            base_url: str,
-            embedding: Union[str, Embeddings, SentenceTransformer],
+            collection_name: Optional[str] = None,
+            encryption_key: Optional[bytes] = None,
+            api_key: Optional[str] = None,
+            base_url: Optional[str] = None,
+            embedding: Optional[Union[str, Embeddings, SentenceTransformer]] = None,
             dimension: Optional[int] = None,
             metric: str = "cosine",
             verify_ssl: Optional[bool] = None,
+            *,
+            index_name: Optional[str] = None,
+            index_key: Optional[bytes] = None,
         ) -> None:
             """
             Initialize a CyborgVectorStore.
 
             Args:
-                index_name: Name for the index
-                index_key: 32-byte encryption key for the index
+                collection_name: Name for the collection
+                encryption_key: 32-byte encryption key for the collection
                 api_key: API key for CyborgDB authentication. Pass ``None``
                     when the service has authentication disabled (no
-                    ``CYBORGDB_SERVICE_ROOT_KEY`` set).
+                    ``CYBORGDB_ROOT_API_KEY`` set).
                 base_url: URL of the CyborgDB API server
                 embedding: Embedding model - can be:
                     - String model name (for SentenceTransformer)
@@ -108,14 +114,29 @@ try:
                 dimension: Embedding dimension (auto-detected if not provided)
                 metric: Distance metric - "cosine", "euclidean", or "squared_euclidean"
                 verify_ssl: SSL verification (None for auto-detect, True/False to override)
+                index_name: Deprecated name for ``collection_name``.
+                index_key: Deprecated name for ``encryption_key``.
 
             Raises:
-                ValueError: If required parameters are invalid or index creation fails
+                ValueError: If required parameters are invalid, both names of a
+                    renamed argument are passed, or collection creation fails
             """
-            self._validate_index_key(index_key)
+            collection_name = renamed_argument(
+                "collection_name", collection_name, "index_name", index_name
+            )
+            encryption_key = renamed_argument(
+                "encryption_key", encryption_key, "index_key", index_key
+            )
+            if collection_name is None:
+                raise TypeError("CyborgVectorStore requires collection_name")
+            if base_url is None:
+                raise TypeError("CyborgVectorStore requires base_url")
+            if embedding is None:
+                raise TypeError("CyborgVectorStore requires embedding")
+            self._validate_encryption_key(encryption_key)
 
-            self.index_name = index_name
-            self.index_key = index_key
+            self.collection_name = collection_name
+            self.encryption_key = encryption_key
 
             # Set up embedding model
             self._setup_embedding_model(embedding)
@@ -125,8 +146,41 @@ try:
                 base_url=base_url, api_key=api_key, verify_ssl=verify_ssl
             )
 
-            # Initialize or load index
-            self._initialize_index(dimension=dimension, metric=metric)
+            # Initialize or load the collection
+            self._initialize_collection(dimension=dimension, metric=metric)
+
+        @property
+        def index_name(self) -> str:
+            """Deprecated: use ``collection_name``."""
+            warn_deprecated("index_name", "collection_name")
+            return self.collection_name
+
+        @index_name.setter
+        def index_name(self, value: str) -> None:
+            warn_deprecated("index_name", "collection_name")
+            self.collection_name = value
+
+        @property
+        def index_key(self) -> bytes:
+            """Deprecated: use ``encryption_key``."""
+            warn_deprecated("index_key", "encryption_key")
+            return self.encryption_key
+
+        @index_key.setter
+        def index_key(self, value: bytes) -> None:
+            warn_deprecated("index_key", "encryption_key")
+            self.encryption_key = value
+
+        @property
+        def index(self) -> Collection:
+            """Deprecated: use ``collection``."""
+            warn_deprecated("index", "collection")
+            return self.collection
+
+        @index.setter
+        def index(self, value: Collection) -> None:
+            warn_deprecated("index", "collection")
+            self.collection = value
 
         def _setup_embedding_model(
             self, embedding: Union[str, Embeddings, SentenceTransformer]
@@ -143,50 +197,49 @@ try:
                     else ""
                 )
 
-        def _initialize_index(
+        def _initialize_collection(
             self,
             dimension: Optional[int],
             metric: str,
         ) -> None:
-            """Initialize or load the CyborgDB index."""
-            # Check if index already exists
+            """Initialize or load the CyborgDB collection."""
+            # Check if the collection already exists
             try:
-                existing_indexes = self.client.list_indexes()
-                index_exists = self.index_name in existing_indexes
+                existing = self.client.list_collections()
+                exists = self.collection_name in existing
             except Exception as e:
-                index_exists = False
-                warnings.warn(f"Could not check if index exists: {e}", RuntimeWarning)
+                exists = False
+                warnings.warn(
+                    f"Could not check if collection exists: {e}", RuntimeWarning
+                )
 
-            if index_exists:
-                # Load existing index
-                self._load_existing_index()
+            if exists:
+                self._load_existing_collection()
             else:
-                # Create new index
-                self._create_new_index(dimension, metric)
+                self._create_new_collection(dimension, metric)
 
-        def _load_existing_index(self) -> None:
-            """Load an existing index."""
-            self.index = EncryptedIndex(
-                index_name=self.index_name,
-                index_key=self.index_key,
+        def _load_existing_collection(self) -> None:
+            """Load an existing collection."""
+            self.collection = Collection(
+                collection_name=self.collection_name,
+                encryption_key=self.encryption_key,
                 api=self.client.api,
                 api_client=self.client.api_client,
             )
 
-        def _create_new_index(
+        def _create_new_collection(
             self,
             dimension: Optional[int],
             metric: Optional[str],
         ) -> None:
-            """Create a new index."""
+            """Create a new collection."""
             # Determine embedding dimension
             if dimension is None:
                 dimension = self._detect_embedding_dimension()
 
-            # Create the index
-            self.index = self.client.create_index(
-                index_name=self.index_name,
-                index_key=self.index_key,
+            self.collection = self.client.create_collection(
+                collection_name=self.collection_name,
+                encryption_key=self.encryption_key,
                 dimension=dimension,
                 embedding_model=self.embedding_model_name
                 if self.embedding_model_name
@@ -355,9 +408,8 @@ try:
                     )
                 item = {"id": id_list[i], "vector": vector}
 
-                # Store text in metadata with document content
-                # Note: The contents field expects a specific object format, not plain strings
-                # Until this is fully supported, we store text in metadata with a reserved key
+                # The text goes in metadata under a reserved key, where
+                # stores written by earlier releases also keep it.
                 if metadatas is not None and metadatas[i]:
                     item["metadata"] = metadatas[i].copy()
                     item["metadata"]["_content"] = texts_list[i]
@@ -366,8 +418,7 @@ try:
 
                 items.append(item)
 
-            # Upsert to index
-            self.index.upsert(items)
+            self.collection.upsert(items)
 
             return id_list
 
@@ -396,24 +447,39 @@ try:
             return self.add_texts(texts, metadatas, ids=ids, **kwargs)
 
         def delete(
-            self, ids: Optional[List[str]] = None, delete_index: bool = False
+            self,
+            ids: Optional[List[str]] = None,
+            delete_collection: Optional[bool] = None,
+            *,
+            delete_index: Optional[bool] = None,
         ) -> bool:
             """
-            Delete documents or the entire index.
+            Delete documents or the entire collection.
 
             Args:
-                ids: IDs of documents to delete (if None and delete_index=False, returns False)
-                delete_index: If True, deletes the entire index
+                ids: IDs of documents to delete (if None and
+                    delete_collection=False, returns False)
+                delete_collection: If True, deletes the entire collection
+                delete_index: Deprecated name for ``delete_collection``.
 
             Returns:
                 True if operation succeeded, False otherwise
             """
+            # None means not passed, so passing both names fails even with False.
+            delete_collection = bool(
+                renamed_argument(
+                    "delete_collection",
+                    delete_collection,
+                    "delete_index",
+                    delete_index,
+                )
+            )
             try:
-                if delete_index:
-                    self.index.delete_index()
+                if delete_collection:
+                    self.collection.delete_collection()
                     return True
                 elif ids is not None and len(ids) > 0:
-                    self.index.delete(ids)
+                    self.collection.delete(ids)
                     return True
                 else:
                     return False
@@ -431,7 +497,7 @@ try:
             Returns:
                 List of Documents
             """
-            items = self.index.get(ids, include=["metadata"])
+            items = self.collection.get(ids, include=["metadata"])
 
             docs = []
             for item in items:
@@ -459,7 +525,7 @@ try:
             Returns:
                 List of document IDs
             """
-            return self.index.list_ids()
+            return self.collection.list_ids()
 
         def _transform_filter(self, filter: Optional[Dict]) -> Dict:
             """
@@ -529,7 +595,7 @@ try:
             if isinstance(query, str):
                 # Text query - generate embedding
                 embedding = self.get_embeddings(query)
-                results = self.index.query(
+                results = self.collection.query(
                     query_vectors=embedding,
                     top_k=k,
                     n_probes=n_probes,
@@ -539,7 +605,7 @@ try:
                 )
             else:
                 # Vector query
-                results = self.index.query(
+                results = self.collection.query(
                     query_vectors=query,
                     top_k=k,
                     n_probes=n_probes,
@@ -694,10 +760,10 @@ try:
             Returns:
                 Normalized similarity score
             """
-            # Read the metric off the index; default to cosine on any
-            # describe failure (network, missing index, etc.).
+            # Read the metric off the collection; default to cosine on any
+            # describe failure (network, missing collection, etc.).
             try:
-                metric = self.index.metric
+                metric = self.collection.metric
             except Exception:
                 metric = "cosine"
 
@@ -771,13 +837,26 @@ try:
             )
 
         async def adelete(
-            self, ids: Optional[List[str]] = None, delete_index: bool = False
+            self,
+            ids: Optional[List[str]] = None,
+            delete_collection: Optional[bool] = None,
+            *,
+            delete_index: Optional[bool] = None,
         ) -> bool:
             """Async version of delete."""
             import asyncio
 
+            # None means not passed, so passing both names fails even with False.
+            delete_collection = bool(
+                renamed_argument(
+                    "delete_collection",
+                    delete_collection,
+                    "delete_index",
+                    delete_index,
+                )
+            )
             return await asyncio.to_thread(
-                self.delete, ids=ids, delete_index=delete_index
+                self.delete, ids=ids, delete_collection=delete_collection
             )
 
         async def asimilarity_search(
@@ -842,8 +921,9 @@ try:
                     skips embedding generation. Should be a list of vectors or numpy array
                     with shape (num_texts, dimension)
                 **kwargs: Additional arguments including:
-                    - index_name: Name for the index
-                    - index_key: 32-byte encryption key
+                    - collection_name: Name for the collection
+                    - encryption_key: 32-byte encryption key
+                    - index_name, index_key: deprecated names for the two above
                     - api_key: CyborgDB API key
                     - base_url: CyborgDB API URL
                     - ids: Optional IDs for texts
@@ -858,12 +938,24 @@ try:
             """
             # Extract parameters
             ids = kwargs.pop("ids", None)
-            index_name = kwargs.pop("index_name", "langchain_index")
-            index_key = kwargs.pop("index_key", None)
+            collection_name = renamed_argument(
+                "collection_name",
+                kwargs.pop("collection_name", None),
+                "index_name",
+                kwargs.pop("index_name", None),
+            )
+            if collection_name is None:
+                collection_name = "langchain_index"
+            encryption_key = renamed_argument(
+                "encryption_key",
+                kwargs.pop("encryption_key", None),
+                "index_key",
+                kwargs.pop("index_key", None),
+            )
             api_key = kwargs.pop("api_key", None)
             base_url = kwargs.pop("base_url", "http://localhost:8000")
 
-            cls._validate_index_key(index_key)
+            cls._validate_encryption_key(encryption_key)
             if api_key is None:
                 raise ValueError("api_key must be provided for CyborgDB.")
 
@@ -887,8 +979,8 @@ try:
 
             # Create vector store
             store = cls(
-                index_name=index_name,
-                index_key=index_key,
+                collection_name=collection_name,
+                encryption_key=encryption_key,
                 api_key=api_key,
                 base_url=base_url,
                 embedding=embedding,
@@ -904,8 +996,8 @@ try:
                 else:
                     store.add_texts(texts, metadatas, ids=ids)
 
-            if not store.index.is_trained():
-                warnings.warn("Not enough data to train index.")
+            if not store.collection.is_trained():
+                warnings.warn("Not enough data to train the collection.")
 
             return store
 

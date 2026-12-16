@@ -1,10 +1,10 @@
 """RBAC user-management integration tests for the CyborgDB Python SDK.
 
 These exercise the user-key lifecycle the service exposes when it runs with
-``CYBORGDB_SERVICE_ROOT_KEY`` set (RBAC enabled, see the service's ``rbac.md``):
+``CYBORGDB_ROOT_API_KEY`` set (RBAC enabled):
 
   * the **root** client mints per-user API keys with
-    ``EncryptedIndex.create_user(permissions=[...])``;
+    ``Collection.create_user(permissions=[...])``;
   * a **user** client authenticates with the returned ``cdbk_`` key and is
     confined to that one index with ``read`` / ``write`` permissions enforced
     *cryptographically* by the service — the wrapped data-encryption keys that
@@ -13,18 +13,20 @@ These exercise the user-key lifecycle the service exposes when it runs with
   * ``list_users`` / ``delete_user`` let the root enumerate and revoke; after a
     delete the user's key stops working immediately.
 
-User keys resolve the index KEK server-side, so they only work against
-**KMS-backed** indexes. The suite is therefore gated on both the root key and
-a KMS registry slot:
+User keys open a collection through the user's own wrapped key, so they work
+on both KMS-backed and ``encryption_key`` collections. ``RBACUserTests`` creates
+its collections KMS-backed, so it is gated on both the root key and a KMS
+registry slot:
 
-  - CYBORGDB_SERVICE_ROOT_KEY — the service's admin key (RBAC must be enabled).
+  - CYBORGDB_ROOT_API_KEY — the service's admin key (RBAC must be enabled).
   - CYBORGDB_KMS_NAME     — a kms.registry slot the service can use to wrap the
                             per-index KEK (e.g. the same value used by the KMS
                             BYOK suite). CYBORGDB_KMS_NAME_REAL is accepted as a
                             fallback, matching the e2e nightly's RBAC step.
 
 Run a service with both configured, point CYBORGDB_BASE_URL at it, and these
-run live; otherwise they skip.
+run live; otherwise they skip. ``UserKeyOnEncryptionKeyCollectionTest`` needs
+only the root key.
 """
 
 import os
@@ -45,7 +47,7 @@ BASE_URL = (
     or os.getenv("CYBORGDB_BASE_URL")
     or "http://localhost:8000"
 )
-ROOT_API_KEY = os.getenv("CYBORGDB_SERVICE_ROOT_KEY")
+ROOT_API_KEY = os.getenv("CYBORGDB_ROOT_API_KEY")
 # The e2e nightly's RBAC step exports the slot as CYBORGDB_KMS_NAME_REAL; accept
 # the plain CYBORGDB_KMS_NAME too so this runs unchanged in either setup.
 KMS_NAME = os.getenv("CYBORGDB_KMS_NAME") or os.getenv("CYBORGDB_KMS_NAME_REAL")
@@ -65,29 +67,30 @@ def _seed():
 
 @unittest.skipUnless(
     ROOT_API_KEY and KMS_NAME,
-    "set CYBORGDB_SERVICE_ROOT_KEY and CYBORGDB_KMS_NAME against an RBAC-enabled service",
+    "set CYBORGDB_ROOT_API_KEY and CYBORGDB_KMS_NAME against an RBAC-enabled service",
 )
 class RBACUserTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.root = cyborgdb.Client(BASE_URL, api_key=ROOT_API_KEY)
-        cls.index_name = f"rbac_users_test_{uuid.uuid4().hex[:8]}"
-        # KMS-backed so user keys can resolve the index KEK server-side.
-        cls.index = cls.root.create_index(
-            index_name=cls.index_name, kms_name=KMS_NAME, dimension=DIMENSION
+        cls.collection_name = f"rbac_users_test_{uuid.uuid4().hex[:8]}"
+        cls.index = cls.root.create_collection(
+            collection_name=cls.collection_name, kms_name=KMS_NAME, dimension=DIMENSION
         )
         cls.index.upsert(_seed())
 
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
     def _user_index(self, api_key):
-        """Load this index as a user (no index_key — service resolves it)."""
-        return cyborgdb.Client(BASE_URL, api_key=api_key).load_index(self.index_name)
+        """Load this collection as a user (no encryption_key)."""
+        return cyborgdb.Client(BASE_URL, api_key=api_key).load_collection(
+            self.collection_name
+        )
 
     def test_create_returns_key_and_id(self):
         out = self.index.create_user(permissions=["read"])
@@ -235,26 +238,26 @@ class RBACUserTests(unittest.TestCase):
 
     def test_a_user_key_cannot_reach_another_index(self):
         other_name = f"rbac_other_{uuid.uuid4().hex[:8]}"
-        other = self.root.create_index(
-            index_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
+        other = self.root.create_collection(
+            collection_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
         )
         other.upsert(_seed())
         out = self.index.create_user(permissions=["read", "write"])
         try:
             intruder = cyborgdb.Client(BASE_URL, api_key=out["api_key"])
             with self.assertRaises(DENIED):
-                foreign = intruder.load_index(other_name)
+                foreign = intruder.load_collection(other_name)
                 foreign.query(query_vectors=[0.1, 0.2, 0.3, 0.4], top_k=1)
             with self.assertRaises(DENIED):
-                foreign = intruder.load_index(other_name)
+                foreign = intruder.load_collection(other_name)
                 foreign.upsert([{"id": "x", "vector": [0.0, 0.0, 0.0, 1.0]}])
             with self.assertRaises(DENIED):
-                foreign = intruder.load_index(other_name)
+                foreign = intruder.load_collection(other_name)
                 foreign.get(["a"])
         finally:
             self.index.delete_user(out["user_id"])
             try:
-                other.delete_index()
+                other.delete_collection()
             except Exception:
                 pass
 
@@ -264,14 +267,14 @@ class RBACUserTests(unittest.TestCase):
         # Either is an acceptable contract; seeing another tenant's index is
         # not. See cyborgdb-core#2397.
         other_name = f"rbac_hidden_{uuid.uuid4().hex[:8]}"
-        other = self.root.create_index(
-            index_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
+        other = self.root.create_collection(
+            collection_name=other_name, kms_name=KMS_NAME, dimension=DIMENSION
         )
         out = self.index.create_user(permissions=["read"])
         try:
             user_client = cyborgdb.Client(BASE_URL, api_key=out["api_key"])
             try:
-                listed = set(user_client.list_indexes())
+                listed = set(user_client.list_collections())
             except DENIED:
                 return  # refusing outright is an acceptable contract
             self.assertNotIn(
@@ -279,13 +282,57 @@ class RBACUserTests(unittest.TestCase):
                 listed,
                 "a tenant-scoped key must not see another tenant's index",
             )
-            self.assertLessEqual(listed, {self.index_name})
+            self.assertLessEqual(listed, {self.collection_name})
         finally:
             self.index.delete_user(out["user_id"])
             try:
-                other.delete_index()
+                other.delete_collection()
             except Exception:
                 pass
+
+
+@unittest.skipUnless(
+    ROOT_API_KEY, "set CYBORGDB_ROOT_API_KEY against an RBAC-enabled service"
+)
+class UserKeyOnEncryptionKeyCollectionTest(unittest.TestCase):
+    """A user key opens an encryption_key collection without that key.
+
+    The service unwraps the collection through the user's own wrapped key, so
+    this needs no KMS slot.
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        root = cyborgdb.Client(BASE_URL, api_key=ROOT_API_KEY)
+        cls.collection_name = f"rbac_userkey_test_{uuid.uuid4().hex[:8]}"
+        cls.index = root.create_collection(
+            collection_name=cls.collection_name,
+            encryption_key=root.generate_key(),
+            dimension=DIMENSION,
+        )
+        cls.index.upsert(_seed())
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            cls.index.delete_collection()
+        except Exception:
+            pass
+
+    def test_read_user_loads_with_no_key_queries_and_cannot_write(self):
+        # The root's Collection carries the encryption key, which managing
+        # users on this kind of collection requires.
+        out = self.index.create_user(permissions=["read"])
+        try:
+            reader = cyborgdb.Client(BASE_URL, api_key=out["api_key"]).load_collection(
+                self.collection_name
+            )
+            results = reader.query(query_vectors=[0.1, 0.2, 0.3, 0.4], top_k=1)
+            self.assertTrue(len(results) >= 1)
+            with self.assertRaises(DENIED):
+                reader.upsert([{"id": "z", "vector": [0.0, 0.0, 0.0, 1.0]}])
+        finally:
+            self.index.delete_user(out["user_id"])
 
 
 if __name__ == "__main__":

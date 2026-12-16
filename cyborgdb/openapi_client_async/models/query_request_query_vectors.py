@@ -27,7 +27,7 @@ QUERYREQUESTQUERYVECTORS_ANY_OF_SCHEMAS = ["List[List[float]]", "List[float]"]
 
 class QueryRequestQueryVectors(BaseModel):
     """
-    Query vector, or a list of them for a batch. The response mirrors the request: a flat result list for a single vector, a list of lists for a batch.
+    Query vector, or a list of them for a batch. The response mirrors the request: a flat result list for a single vector, a list of lists for a batch. Send exactly one of `query_vectors` and `query_document`.
     """
 
     # data type: List[float]

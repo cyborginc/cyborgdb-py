@@ -26,13 +26,13 @@ from pydantic_core import to_jsonable_python
 
 class VectorItem(BaseModel):
     """
-    Represents a vectorized item for storage in the encrypted index.
+    Represents a vectorized item for storage in the encrypted collection.
     """ # noqa: E501
     id: Annotated[str, Field(min_length=1, strict=True)] = Field(description="Unique identifier for the vector item.")
-    vector: Optional[List[Union[StrictFloat, StrictInt]]] = Field(default=None, description="The vector representation of the item.")
-    contents: Optional[StrictStr] = Field(default=None, description="Text or associated content stored with the vector. Transported as a JSON string, so it must be valid UTF-8.")
-    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the index's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
-    __properties: ClassVar[List[str]] = ["id", "vector", "contents", "metadata"]
+    vector: Optional[List[Union[StrictFloat, StrictInt]]] = Field(default=None, description="The vector representation of the item. Required unless the item has a non-empty `document` and the collection has an `embedding_model`, in which case the service embeds the `document`. An item with both keeps its `vector`.")
+    document: Optional[StrictStr] = Field(default=None, description="The item's text, stored and returned with it. On a collection created with an `embedding_model`, an item sent without a `vector` is embedded by the service from its `document`; on a collection without one, every item needs a `vector`. Transported as a JSON string, so it must be valid UTF-8.")
+    metadata: Optional[Dict[str, Any]] = Field(default=None, description="Arbitrary JSON object stored alongside the vector. Schemaless — the collection's `metadata_schema` governs how fields are indexed, not what may be stored. Nested objects are addressable by dot-path in filters (`loc.city`); dates have no native type, store them as epoch millis.")
+    __properties: ClassVar[List[str]] = ["id", "vector", "document", "metadata"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -78,10 +78,10 @@ class VectorItem(BaseModel):
         if self.vector is None and "vector" in self.model_fields_set:
             _dict['vector'] = None
 
-        # set to None if contents (nullable) is None
+        # set to None if document (nullable) is None
         # and model_fields_set contains the field
-        if self.contents is None and "contents" in self.model_fields_set:
-            _dict['contents'] = None
+        if self.document is None and "document" in self.model_fields_set:
+            _dict['document'] = None
 
         # set to None if metadata (nullable) is None
         # and model_fields_set contains the field
@@ -102,7 +102,7 @@ class VectorItem(BaseModel):
         _obj = cls.model_validate({
             "id": obj.get("id"),
             "vector": obj.get("vector"),
-            "contents": obj.get("contents"),
+            "document": obj.get("document"),
             "metadata": obj.get("metadata")
         })
         return _obj

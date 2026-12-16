@@ -19,28 +19,28 @@ import json
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
-from cyborgdb.openapi_client_async.models.bm25_config import BM25Config
-from cyborgdb.openapi_client_async.models.metadata_field_policy import MetadataFieldPolicy
+from cyborgdb.openapi_client.models.bm25_config import BM25Config
+from cyborgdb.openapi_client.models.metadata_field_policy import MetadataFieldPolicy
 from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
 
-class IndexInfo(BaseModel):
+class CollectionInfo(BaseModel):
     """
-    Response model for retrieving information about an index.
+    Response model for retrieving information about a collection.
     """ # noqa: E501
-    index_name: StrictStr = Field(description="The name of the index.")
-    is_trained: StrictBool = Field(description="Indicates whether the index has been trained.")
+    collection_name: StrictStr = Field(description="The name of the collection.")
+    is_trained: StrictBool = Field(description="Indicates whether the collection's index has been trained.")
     index_type: StrictStr = Field(description="Index structure, e.g. `disk_ivf`.")
-    training_state: StrictStr = Field(description="Where the index is in its training lifecycle, as the engine reports it. `training` means a train is running now; an index waiting in the service's training queue still reports its current state. `is_trained` is this field being `trained`.")
-    embedding_model: Optional[StrictStr] = Field(default=None, description="Registry name of the model the index was created with, which fixed its dimension; null when it has none.")
+    training_state: StrictStr = Field(description="Where the collection's index is in its training lifecycle, as the engine reports it. `training` means a train is running now; a collection waiting in the service's training queue still reports its current state. `is_trained` is this field being `trained`.")
+    embedding_model: Optional[StrictStr] = Field(default=None, description="Registry name of the model the collection was created with, which fixed its dimension; null when it has none.")
     storage_precision: StrictStr = Field(description="On-disk rerank-vector format, chosen at create and immutable. `float32` when create did not set one.")
-    dimension: StrictInt = Field(description="Dimensionality of the vectors. `0` before the first upsert when create_index was called without an explicit dimension (auto-detect).")
-    metric: StrictStr = Field(description="Distance metric (`euclidean`, `cosine`, or `squared_euclidean`).")
+    dimension: StrictInt = Field(description="Dimensionality of the vectors. `0` before the first upsert when the collection was created without an explicit dimension (auto-detect).")
+    metric: StrictStr = Field(description="Distance metric.")
     n_lists: StrictInt = Field(description="Number of inverted lists in the IVF index. `1` for untrained indexes.")
-    metadata_schema: Optional[Dict[str, MetadataFieldPolicy]] = Field(default=None, description="Per-field metadata indexing overrides recorded at create time. Empty when the index uses the default index-everything posture.")
-    bm25: Optional[BM25Config] = Field(description="BM25 scoring config when the index has at least one full_text field; `None` otherwise.")
-    __properties: ClassVar[List[str]] = ["index_name", "is_trained", "index_type", "training_state", "embedding_model", "storage_precision", "dimension", "metric", "n_lists", "metadata_schema", "bm25"]
+    metadata_schema: Optional[Dict[str, MetadataFieldPolicy]] = Field(default=None, description="Per-field metadata indexing overrides recorded at create time. Empty when the collection uses the default index-everything posture.")
+    bm25: Optional[BM25Config] = Field(description="BM25 scoring config when the collection has at least one full_text field; `None` otherwise.")
+    __properties: ClassVar[List[str]] = ["collection_name", "is_trained", "index_type", "training_state", "embedding_model", "storage_precision", "dimension", "metric", "n_lists", "metadata_schema", "bm25"]
 
     @field_validator('training_state')
     def training_state_validate_enum(cls, value):
@@ -54,6 +54,13 @@ class IndexInfo(BaseModel):
         """Validates the enum"""
         if value not in set(['float32', 'float16', 'tq12', 'tq8', 'tq6', 'tq4']):
             raise ValueError("must be one of enum values ('float32', 'float16', 'tq12', 'tq8', 'tq6', 'tq4')")
+        return value
+
+    @field_validator('metric')
+    def metric_validate_enum(cls, value):
+        """Validates the enum"""
+        if value not in set(['euclidean', 'cosine', 'squared_euclidean']):
+            raise ValueError("must be one of enum values ('euclidean', 'cosine', 'squared_euclidean')")
         return value
 
     model_config = ConfigDict(
@@ -74,7 +81,7 @@ class IndexInfo(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of IndexInfo from a JSON string"""
+        """Create an instance of CollectionInfo from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -119,7 +126,7 @@ class IndexInfo(BaseModel):
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of IndexInfo from a dict"""
+        """Create an instance of CollectionInfo from a dict"""
         if obj is None:
             return None
 
@@ -127,7 +134,7 @@ class IndexInfo(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "index_name": obj.get("index_name"),
+            "collection_name": obj.get("collection_name"),
             "is_trained": obj.get("is_trained"),
             "index_type": obj.get("index_type"),
             "training_state": obj.get("training_state"),

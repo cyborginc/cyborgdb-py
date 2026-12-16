@@ -51,7 +51,7 @@ class TestBM25(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"bm25_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -76,7 +76,7 @@ class TestBM25(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -300,7 +300,7 @@ class TestBM25MetadataFilterNarrowing(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"bm25_filter_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -323,7 +323,7 @@ class TestBM25MetadataFilterNarrowing(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -394,7 +394,7 @@ class TestBM25NotConfigured(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"bm25_none_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=DIM,
@@ -415,7 +415,7 @@ class TestBM25NotConfigured(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -488,7 +488,7 @@ class TestHybridFusionDeterministic(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"hybrid_fusion_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -516,7 +516,7 @@ class TestHybridFusionDeterministic(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -632,7 +632,7 @@ class TestMetadataFieldPolicyDefaults(unittest.TestCase):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
 
     def _create(self, metadata_schema):
-        index = self.client.create_index(
+        index = self.client.create_collection(
             f"policy_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -645,7 +645,7 @@ class TestMetadataFieldPolicyDefaults(unittest.TestCase):
     @staticmethod
     def _safe_delete(index):
         try:
-            index.delete_index()
+            index.delete_collection()
         except Exception:
             pass
 
@@ -666,7 +666,7 @@ class TestMetadataFieldPolicyDefaults(unittest.TestCase):
         )
 
     def test_text_fields_sugar_is_equivalent(self):
-        index = self.client.create_index(
+        index = self.client.create_collection(
             f"policy_sugar_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -701,7 +701,7 @@ class TestBM25Analyzer(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"bm25_analyzer_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -723,7 +723,7 @@ class TestBM25Analyzer(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -803,7 +803,7 @@ class TestBM25ScoringProperties(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        cls.index = cls.client.create_index(
+        cls.index = cls.client.create_collection(
             f"bm25_scoring_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -816,7 +816,7 @@ class TestBM25ScoringProperties(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         try:
-            cls.index.delete_index()
+            cls.index.delete_collection()
         except Exception:
             pass
 
@@ -868,13 +868,13 @@ class TestBM25TuningParameters(unittest.TestCase):
     def tearDownClass(cls):
         for index in cls.indexes:
             try:
-                index.delete_index()
+                index.delete_collection()
             except Exception:
                 pass
 
     @classmethod
     def _seeded(cls, label, **create_kwargs):
-        index = cls.client.create_index(
+        index = cls.client.create_collection(
             f"bm25_tune_{label}_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -945,7 +945,7 @@ class TestBM25Lifecycle(unittest.TestCase):
 
     def setUp(self):
         self.client = cyborgdb.Client(base_url=BASE_URL, api_key=API_KEY)
-        self.index = self.client.create_index(
+        self.index = self.client.create_collection(
             f"bm25_lifecycle_{uuid.uuid4().hex[:8]}",
             cyborgdb.Client.generate_key(),
             dimension=HYBRID_DIM,
@@ -968,7 +968,7 @@ class TestBM25Lifecycle(unittest.TestCase):
 
     def tearDown(self):
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 

@@ -9,7 +9,7 @@ metric.
 
 Two layers of coverage:
 
-* Model-level (no service) — `CreateIndexRequest` accepts every valid tier,
+* Model-level (no service) — `CreateCollectionRequest` accepts every valid tier,
   rejects anything else, and serializes the value through to the wire dict.
   These are the direct, deterministic checks that the knob was wired in.
 * End-to-end (live service on localhost:8000) — each precision survives the
@@ -29,13 +29,12 @@ import unittest
 import uuid
 
 import numpy as np
-import urllib3
 from dotenv import load_dotenv
 from pydantic import ValidationError
 
 import cyborgdb
-from helpers import wait_for
-from cyborgdb.openapi_client.models import CreateIndexRequest
+from helpers import service_up, wait_for
+from cyborgdb.openapi_client.models import CreateCollectionRequest
 
 load_dotenv(".env.local")
 
@@ -63,18 +62,7 @@ DIM = 64
 N_LISTS = 8
 
 
-def _service_up() -> bool:
-    """True when a CyborgDB service answers /v1/health at BASE_URL."""
-    try:
-        resp = urllib3.PoolManager().request(
-            "GET", f"{BASE_URL}/v1/health", timeout=2.0, retries=False
-        )
-        return resp.status == 200
-    except Exception:
-        return False
-
-
-SERVICE_UP = _service_up()
+SERVICE_UP = service_up(BASE_URL)
 
 
 class StoragePrecisionModelTest(unittest.TestCase):
@@ -83,24 +71,26 @@ class StoragePrecisionModelTest(unittest.TestCase):
     def test_all_valid_precisions_accepted(self):
         for precision in VALID_PRECISIONS:
             with self.subTest(precision=precision):
-                request = CreateIndexRequest(
-                    index_name="idx", storage_precision=precision
+                request = CreateCollectionRequest(
+                    collection_name="idx", storage_precision=precision
                 )
                 self.assertEqual(request.storage_precision, precision)
 
     def test_storage_precision_optional(self):
-        request = CreateIndexRequest(index_name="idx")
+        request = CreateCollectionRequest(collection_name="idx")
         self.assertIsNone(request.storage_precision)
 
     def test_invalid_precision_rejected(self):
         for bad in ["tq2", "tq16", "int8", "fp16", "float64", "TQ8", ""]:
             with self.subTest(bad=bad):
                 with self.assertRaises(ValidationError):
-                    CreateIndexRequest(index_name="idx", storage_precision=bad)
+                    CreateCollectionRequest(
+                        collection_name="idx", storage_precision=bad
+                    )
 
     def test_error_message_lists_valid_tiers(self):
         with self.assertRaises(ValidationError) as ctx:
-            CreateIndexRequest(index_name="idx", storage_precision="tq5")
+            CreateCollectionRequest(collection_name="idx", storage_precision="tq5")
         message = str(ctx.exception)
         for tier in TURBOQUANT_TIERS:
             self.assertIn(tier, message)
@@ -108,15 +98,15 @@ class StoragePrecisionModelTest(unittest.TestCase):
     def test_precision_serialized_to_wire_dict(self):
         for precision in VALID_PRECISIONS:
             with self.subTest(precision=precision):
-                payload = CreateIndexRequest(
-                    index_name="idx", storage_precision=precision
+                payload = CreateCollectionRequest(
+                    collection_name="idx", storage_precision=precision
                 ).to_dict()
                 self.assertEqual(payload["storage_precision"], precision)
 
     def test_precision_round_trips_through_from_dict(self):
         for precision in VALID_PRECISIONS:
             with self.subTest(precision=precision):
-                restored = CreateIndexRequest.from_dict(
+                restored = CreateCollectionRequest.from_dict(
                     {"index_name": "idx", "storage_precision": precision}
                 )
                 self.assertEqual(restored.storage_precision, precision)
@@ -143,9 +133,9 @@ class StoragePrecisionIntegrationTest(unittest.TestCase):
 
     def _build_trained_index(self, precision):
         """Create a cosine index at `precision`, load it, train it, return it."""
-        index = self.client.create_index(
-            index_name=f"sp_{precision}_{uuid.uuid4().hex[:8]}",
-            index_key=cyborgdb.Client.generate_key(),
+        index = self.client.create_collection(
+            collection_name=f"sp_{precision}_{uuid.uuid4().hex[:8]}",
+            encryption_key=cyborgdb.Client.generate_key(),
             dimension=DIM,
             metric="cosine",
             storage_precision=precision,
@@ -170,7 +160,7 @@ class StoragePrecisionIntegrationTest(unittest.TestCase):
     @staticmethod
     def _safe_delete(index):
         try:
-            index.delete_index()
+            index.delete_collection()
         except Exception:
             pass
 
@@ -209,9 +199,9 @@ class StoragePrecisionIntegrationTest(unittest.TestCase):
     def test_non_cosine_metric(self):
         # storage_precision is orthogonal to the metric; tq4 (the most
         # aggressive tier) is valid with a non-cosine metric too.
-        index = self.client.create_index(
-            index_name=f"sp_tq4_euclidean_{uuid.uuid4().hex[:8]}",
-            index_key=cyborgdb.Client.generate_key(),
+        index = self.client.create_collection(
+            collection_name=f"sp_tq4_euclidean_{uuid.uuid4().hex[:8]}",
+            encryption_key=cyborgdb.Client.generate_key(),
             dimension=DIM,
             metric="euclidean",
             storage_precision="tq4",

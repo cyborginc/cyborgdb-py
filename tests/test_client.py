@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import time
 from dotenv import load_dotenv
-from cyborgdb import Client, EncryptedIndex
+from cyborgdb import Client, Collection
 from cyborgdb.exceptions import AuthenticationError, CyborgDBError
 
 # Load environment variables from .env.local
@@ -27,16 +27,16 @@ class ClientIntegrationTest(unittest.TestCase):
         self.test_key = self.client.generate_key()
 
         # Create a test index
-        self.index_name = f"test_index_{int(time.time())}"
+        self.collection_name = f"test_index_{int(time.time())}"
 
-        self.index = self.client.create_index(
-            self.index_name, self.test_key, dimension=128, metric="euclidean"
+        self.index = self.client.create_collection(
+            self.collection_name, self.test_key, dimension=128, metric="euclidean"
         )
 
     def tearDown(self):
         """Clean up after tests."""
         try:
-            self.index.delete_index()
+            self.index.delete_collection()
         except Exception:
             pass
 
@@ -72,11 +72,11 @@ class ClientIntegrationTest(unittest.TestCase):
     def test_load_index(self):
         """Test loading an existing index."""
         # Load the index using the same name and key
-        loaded_index = self.client.load_index(self.index_name, self.test_key)
+        loaded_index = self.client.load_collection(self.collection_name, self.test_key)
 
         # Check if the loaded index is the same as the original
-        self.assertEqual(loaded_index.index_name, self.index_name)
-        self.assertIsInstance(loaded_index, EncryptedIndex)
+        self.assertEqual(loaded_index.collection_name, self.collection_name)
+        self.assertIsInstance(loaded_index, Collection)
 
     def test_upsert_with_numpy_array(self):
         """Test upserting vectors using numpy array (binary format)."""
@@ -178,8 +178,8 @@ class ClientIntegrationTest(unittest.TestCase):
 
 
 @unittest.skipUnless(
-    os.getenv("CYBORGDB_SERVICE_ROOT_KEY"),
-    "auth disabled (no CYBORGDB_SERVICE_ROOT_KEY) — the service accepts any key",
+    os.getenv("CYBORGDB_ROOT_API_KEY"),
+    "auth disabled (no CYBORGDB_ROOT_API_KEY) — the service accepts any key",
 )
 class AuthenticationErrorIntegrationTest(unittest.TestCase):
     """Integration test: wrong API key raises AuthenticationError.
@@ -193,5 +193,5 @@ class AuthenticationErrorIntegrationTest(unittest.TestCase):
         service_url = os.getenv("CYBORGDB_BASE_URL", "http://localhost:8000")
         client = Client(base_url=service_url, api_key="WRONG_KEY")
         with self.assertRaises(AuthenticationError) as ctx:
-            client.list_indexes()
+            client.list_collections()
         self.assertIsInstance(ctx.exception, CyborgDBError)

@@ -20,36 +20,49 @@ import json
 from pydantic import BaseModel, ConfigDict, Field, StrictFloat, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional, Union
 from typing_extensions import Annotated
-from cyborgdb.openapi_client.models.metadata_field_policy import MetadataFieldPolicy
+from cyborgdb.openapi_client_async.models.metadata_field_policy import MetadataFieldPolicy
 from typing import Optional, Set
 from typing_extensions import Self
 from pydantic_core import to_jsonable_python
 
-class CreateIndexRequest(BaseModel):
+class CreateCollectionRequest(BaseModel):
     """
-    Request model for creating a new encrypted DiskIVF index.  Exactly one of `kms_name` / `index_key` must be supplied; supplying both is rejected with 400.
+    Request model for creating a new encrypted collection (a DiskIVF index).  Exactly one of `kms_name` / `encryption_key` must be supplied; supplying both is rejected with 400.
     """ # noqa: E501
-    index_name: Annotated[str, Field(min_length=1, strict=True, max_length=128)] = Field(description="ID name")
-    kms_name: Optional[StrictStr] = Field(default=None, description="Name of a kms.registry entry in the service YAML. Mutually exclusive with index_key — when supplied, the service wraps a fresh KEK via that KMS and persists the envelope.")
-    index_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Mutually exclusive with kms_name — when supplied, the SDK provides the KEK directly and the index is persisted as `provider=none`.")
+    collection_name: Optional[Annotated[str, Field(min_length=1, strict=True, max_length=128)]] = Field(default=None, description="Name of the collection. Required (or its deprecated alias `index_name`).")
+    kms_name: Optional[StrictStr] = Field(default=None, description="Name of a kms.registry entry in the service YAML. Mutually exclusive with encryption_key — when supplied, the service wraps a fresh KEK via that KMS and persists the envelope.")
+    encryption_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Mutually exclusive with kms_name — when supplied, the SDK provides the KEK directly and the collection is persisted as `provider=none`.")
     dimension: Optional[StrictInt] = Field(default=None, description="Dimensionality of the vectors. Auto-detected from the first upsert if omitted. With `embedding_model`, it defaults to the model's dimension and must match it if given.")
-    embedding_model: Optional[StrictStr] = Field(default=None, description="Text embedding model that turns `contents` and `query_contents` into vectors. Must be one of the models listed by `GET /v1/embedding-models`; the bare name is accepted, in any case. Sets the index dimension; a `dimension` that disagrees with the model returns 400.")
-    metric: Optional[StrictStr] = Field(default=None, description="Optional distance metric.")
+    embedding_model: Optional[StrictStr] = Field(default=None, description="Text embedding model that turns `document` and `query_document` into vectors: an item upserted with a `document` and no `vector` is embedded from its `document`, and a query with `query_document` is embedded before the search. Must be one of the models listed by `GET /v1/embedding-models`; the bare name is accepted, in any case. Sets the collection's dimension; a `dimension` that disagrees with the model returns 400.")
+    metric: Optional[StrictStr] = Field(default=None, description="Optional distance metric. Defaults to euclidean.")
     storage_precision: Optional[StrictStr] = Field(default=None, description="On-disk rerank-vector format, chosen at create and immutable. Defaults to float32 in core. \"float16\" halves storage at a small precision cost. The TurboQuant tiers \"tq12\"/\"tq8\"/\"tq6\"/\"tq4\" (12/8/6/4 bits per dim) trade storage for a small recall/latency cost, with \"tq4\" the most aggressive (~8x smaller, ~94% recall@100). All tiers work with every metric.")
     metadata_schema: Optional[Dict[str, MetadataFieldPolicy]] = Field(default=None, description="Per-field metadata indexing policy: {\"field\": {\"filterable\": true, \"pattern\": false, \"full_text\": false}}. `filterable` (default true) builds inverted-index postings so filters on the field resolve from the index; `pattern` (default false) also builds the field's regex dictionary, needed for index-resolved `$regex` / `$contains`; `full_text` (default false) routes the field through the BM25 analyzer to enable full-text search (implies `filterable: false`, and is incompatible with `pattern: true`). Fields not listed are filterable (opt-out posture). Immutable after create.")
     text_fields: Optional[List[StrictStr]] = Field(default=None, description="Fields to index for BM25 full-text search — shorthand for marking them `full_text: true` in `metadata_schema`. Enables `query(text=...)` and `query_metadata(text=...)`.")
     bm25_k1: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="BM25 term-frequency saturation (>= 0, default 1.2). Requires at least one full_text field.")
     bm25_b: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="BM25 length-normalization strength (in [0, 1], default 0.75). Requires at least one full_text field.")
-    __properties: ClassVar[List[str]] = ["index_name", "kms_name", "index_key", "dimension", "embedding_model", "metric", "storage_precision", "metadata_schema", "text_fields", "bm25_k1", "bm25_b"]
+    __properties: ClassVar[List[str]] = ["collection_name", "kms_name", "encryption_key", "dimension", "embedding_model", "metric", "storage_precision", "metadata_schema", "text_fields", "bm25_k1", "bm25_b"]
 
-    @field_validator('index_name')
-    def index_name_validate_regular_expression(cls, value):
+    @field_validator('collection_name')
+    def collection_name_validate_regular_expression(cls, value):
         """Validates the regular expression"""
+        if value is None:
+            return value
+
         if not isinstance(value, str):
             value = str(value)
 
         if not re.match(r"^[A-Za-z0-9._-]+$", value):
             raise ValueError(r"must validate the regular expression /^[A-Za-z0-9._-]+$/")
+        return value
+
+    @field_validator('metric')
+    def metric_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['euclidean', 'cosine', 'squared_euclidean']):
+            raise ValueError("must be one of enum values ('euclidean', 'cosine', 'squared_euclidean')")
         return value
 
     @field_validator('storage_precision')
@@ -80,7 +93,7 @@ class CreateIndexRequest(BaseModel):
 
     @classmethod
     def from_json(cls, json_str: str) -> Optional[Self]:
-        """Create an instance of CreateIndexRequest from a JSON string"""
+        """Create an instance of CreateCollectionRequest from a JSON string"""
         return cls.from_dict(json.loads(json_str))
 
     def to_dict(self) -> Dict[str, Any]:
@@ -113,10 +126,10 @@ class CreateIndexRequest(BaseModel):
         if self.kms_name is None and "kms_name" in self.model_fields_set:
             _dict['kms_name'] = None
 
-        # set to None if index_key (nullable) is None
+        # set to None if encryption_key (nullable) is None
         # and model_fields_set contains the field
-        if self.index_key is None and "index_key" in self.model_fields_set:
-            _dict['index_key'] = None
+        if self.encryption_key is None and "encryption_key" in self.model_fields_set:
+            _dict['encryption_key'] = None
 
         # set to None if dimension (nullable) is None
         # and model_fields_set contains the field
@@ -162,7 +175,7 @@ class CreateIndexRequest(BaseModel):
 
     @classmethod
     def from_dict(cls, obj: Optional[Dict[str, Any]]) -> Optional[Self]:
-        """Create an instance of CreateIndexRequest from a dict"""
+        """Create an instance of CreateCollectionRequest from a dict"""
         if obj is None:
             return None
 
@@ -170,9 +183,9 @@ class CreateIndexRequest(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "index_name": obj.get("index_name"),
+            "collection_name": obj.get("collection_name"),
             "kms_name": obj.get("kms_name"),
-            "index_key": obj.get("index_key"),
+            "encryption_key": obj.get("encryption_key"),
             "dimension": obj.get("dimension"),
             "embedding_model": obj.get("embedding_model"),
             "metric": obj.get("metric"),

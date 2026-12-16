@@ -61,21 +61,23 @@ class TestListEmbeddingModels(unittest.TestCase):
     def test_returns_plain_dicts_in_service_order(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.list_embedding_models.return_value = MODELS
+        client.api.service.list_embedding_models.return_value = MODELS
         self.assertEqual(client.list_embedding_models(), EXPECTED)
 
     def test_empty_list(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.list_embedding_models.return_value = EmbeddingModelListResponse(
-            models=[]
+        client.api.service.list_embedding_models.return_value = (
+            EmbeddingModelListResponse(models=[])
         )
         self.assertEqual(client.list_embedding_models(), [])
 
     def test_errors_are_typed(self):
         client = Client("http://localhost:8000")
         client.api = MagicMock()
-        client.api.list_embedding_models.side_effect = _server_error(ApiException)
+        client.api.service.list_embedding_models.side_effect = _server_error(
+            ApiException
+        )
         with self.assertRaises(ServiceError):
             client.list_embedding_models()
 
@@ -83,7 +85,7 @@ class TestListEmbeddingModels(unittest.TestCase):
         async def run():
             client = AsyncClient("http://localhost:8000")
             client.api = MagicMock()
-            client.api.list_embedding_models = AsyncMock(return_value=MODELS)
+            client.api.service.list_embedding_models = AsyncMock(return_value=MODELS)
             try:
                 return await client.list_embedding_models()
             finally:
@@ -95,7 +97,7 @@ class TestListEmbeddingModels(unittest.TestCase):
         async def run():
             client = AsyncClient("http://localhost:8000")
             client.api = MagicMock()
-            client.api.list_embedding_models = AsyncMock(
+            client.api.service.list_embedding_models = AsyncMock(
                 side_effect=_server_error(AsyncApiException)
             )
             try:

@@ -7,7 +7,7 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cyborgdb
-from cyborgdb.client.encrypted_index import EncryptedIndex
+from cyborgdb.client.encrypted_index import Collection
 
 
 class _StubHandler(BaseHTTPRequestHandler):
@@ -61,14 +61,12 @@ class _StubServerTestCase(unittest.TestCase):
         )
 
     def _index(self):
-        return EncryptedIndex(
-            "idx", b"\x01" * 32, self.client.api, self.client.api_client
-        )
+        return Collection("idx", b"\x01" * 32, self.client.api, self.client.api_client)
 
     def _calls(self):
         """One GET and one POST, since urllib3 treats the two differently."""
         return {
-            "GET list_indexes": self.client.list_indexes,
+            "GET list_collections": self.client.list_collections,
             "POST train": lambda: self._index().train(),
         }
 
@@ -104,7 +102,7 @@ class TestRetryAfterReachesTheCaller(_StubServerTestCase):
             with self.subTest(status=status):
                 self.server.script = [(status, {}, {"detail": "busy"})]
                 with self.assertRaises(expected) as caught:
-                    self.client.list_indexes()
+                    self.client.list_collections()
                 self.assertIsNone(caught.exception.retry_after)
 
 
@@ -116,7 +114,7 @@ class TestDroppedConnectionRetry(_StubServerTestCase):
             with self.subTest(call=label):
                 self.server.hits = 0
                 ok = (
-                    {"indexes": ["a"]}
+                    {"collections": ["a"]}
                     if label.startswith("GET")
                     else {"status": "success", "message": "ok"}
                 )
@@ -125,9 +123,9 @@ class TestDroppedConnectionRetry(_StubServerTestCase):
                 self.assertEqual(self.server.hits, 2)
 
     def test_a_second_drop_is_not_retried_again(self):
-        self.server.script = [None, None, (200, {}, {"indexes": []})]
+        self.server.script = [None, None, (200, {}, {"collections": []})]
         with self.assertRaises(cyborgdb.TransportError):
-            self.client.list_indexes()
+            self.client.list_collections()
         self.assertEqual(self.server.hits, 2)
 
 

@@ -29,28 +29,31 @@ class QueryRequest(BaseModel):
     """
     Request model for similarity search. Accepts a single query vector or a batch.
     """ # noqa: E501
-    text: Optional[StrictStr] = Field(default=None, description="Query text for a BM25 full-text leg. Requires an index with at least one full_text field. Omitted/empty leaves the query text-free.")
+    text: Optional[StrictStr] = Field(default=None, description="Query text for a BM25 full-text leg. Requires a collection with at least one full_text field. Omitted/empty leaves the query text-free.")
     text_fields: Optional[List[StrictStr]] = Field(default=None, description="full_text fields the text leg searches; omitted means all of them. Naming a non-full_text field raises.")
     text_field_weights: Optional[List[Union[StrictFloat, StrictInt]]] = Field(default=None, description="Per-field weights on the summed per-field BM25 scores, parallel to the searched fields. Omitted means 1.0 each.")
     require_all_terms: Optional[StrictBool] = Field(default=None, description="Require every query term to match (AND) instead of any (OR, the default).")
     alpha: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="Leg blend in [0, 1]: 0 = pure BM25, 1 = pure vector; omitted means 0.5. An exact endpoint skips the dead leg's retrieval.")
     rrf_k: Optional[Union[StrictFloat, StrictInt]] = Field(default=None, description="RRF rank-smoothing constant (> 0; omitted means 60). Higher rewards agreement further down each leg's list.")
     window_mult: Optional[StrictInt] = Field(default=None, description="Per-leg candidate depth as a multiple of top_k (>= 1; omitted means 3), so each leg looks deeper than the final cut.")
-    index_name: Annotated[str, Field(min_length=1, strict=True, max_length=128)] = Field(description="ID name")
-    index_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).")
+    collection_name: Optional[Annotated[str, Field(min_length=1, strict=True, max_length=128)]] = Field(default=None, description="Name of the collection. Required (or its deprecated alias `index_name`).")
+    encryption_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).")
     query_vectors: Optional[QueryRequestQueryVectors] = None
-    query_contents: Optional[StrictStr] = Field(default=None, description="Text-based content used for semantic search.")
+    query_document: Optional[StrictStr] = Field(default=None, description="Text for the service to embed and search with, in place of `query_vectors`. Requires a collection created with an `embedding_model`. Send exactly one of `query_vectors` and `query_document`.")
     top_k: Optional[StrictInt] = Field(default=None, description="Number of nearest neighbors to return for each query. Defaults to 100; at most 10000.")
     n_probes: Optional[StrictInt] = Field(default=None, description="Number of lists to probe during the query. Defaults to auto.")
     rerank_mult: Optional[StrictInt] = Field(default=None, description="Multiplier for stage 1 retrieval in reranking indexes. Defaults to 50.")
     greedy: Optional[StrictBool] = Field(default=None, description="Whether to use greedy search. Defaults to False.")
-    filters: Optional[Dict[str, Any]] = Field(default=None, description="Metadata filters as a JSON object. Operators: `$eq`, `$ne`, `$in`, `$nin`, `$exists`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex`, `$contains`, combined with `$and` / `$or` / `$nor` / `$not`. Filtering works on any metadata field; the index's `metadata_schema` only decides how a filter is resolved — fields marked `filterable` (the default) are answered from the inverted index, and `$regex` / `$contains` are answered from the regex dictionary on `pattern` fields. Anything else falls back to a post-filter over the decrypted metadata, which is correct but slower. Dates have no native type: store and filter them as epoch milliseconds.")
+    filters: Optional[Dict[str, Any]] = Field(default=None, description="Metadata filters as a JSON object. Operators: `$eq`, `$ne`, `$in`, `$nin`, `$exists`, `$gt`, `$gte`, `$lt`, `$lte`, `$regex`, `$contains`, combined with `$and` / `$or` / `$nor` / `$not`. Filtering works on any metadata field; the collection's `metadata_schema` only decides how a filter is resolved — fields marked `filterable` (the default) are answered from the inverted index, and `$regex` / `$contains` are answered from the regex dictionary on `pattern` fields. Anything else falls back to a post-filter over the decrypted metadata, which is correct but slower. Dates have no native type: store and filter them as epoch milliseconds.")
     include: Optional[List[StrictStr]] = Field(default=None, description="List of additional fields to include in the response. Defaults to `[]` (only IDs are returned).")
-    __properties: ClassVar[List[str]] = ["text", "text_fields", "text_field_weights", "require_all_terms", "alpha", "rrf_k", "window_mult", "index_name", "index_key", "query_vectors", "query_contents", "top_k", "n_probes", "rerank_mult", "greedy", "filters", "include"]
+    __properties: ClassVar[List[str]] = ["text", "text_fields", "text_field_weights", "require_all_terms", "alpha", "rrf_k", "window_mult", "collection_name", "encryption_key", "query_vectors", "query_document", "top_k", "n_probes", "rerank_mult", "greedy", "filters", "include"]
 
-    @field_validator('index_name')
-    def index_name_validate_regular_expression(cls, value):
+    @field_validator('collection_name')
+    def collection_name_validate_regular_expression(cls, value):
         """Validates the regular expression"""
+        if value is None:
+            return value
+
         if not isinstance(value, str):
             value = str(value)
 
@@ -146,20 +149,20 @@ class QueryRequest(BaseModel):
         if self.window_mult is None and "window_mult" in self.model_fields_set:
             _dict['window_mult'] = None
 
-        # set to None if index_key (nullable) is None
+        # set to None if encryption_key (nullable) is None
         # and model_fields_set contains the field
-        if self.index_key is None and "index_key" in self.model_fields_set:
-            _dict['index_key'] = None
+        if self.encryption_key is None and "encryption_key" in self.model_fields_set:
+            _dict['encryption_key'] = None
 
         # set to None if query_vectors (nullable) is None
         # and model_fields_set contains the field
         if self.query_vectors is None and "query_vectors" in self.model_fields_set:
             _dict['query_vectors'] = None
 
-        # set to None if query_contents (nullable) is None
+        # set to None if query_document (nullable) is None
         # and model_fields_set contains the field
-        if self.query_contents is None and "query_contents" in self.model_fields_set:
-            _dict['query_contents'] = None
+        if self.query_document is None and "query_document" in self.model_fields_set:
+            _dict['query_document'] = None
 
         # set to None if top_k (nullable) is None
         # and model_fields_set contains the field
@@ -205,10 +208,10 @@ class QueryRequest(BaseModel):
             "alpha": obj.get("alpha"),
             "rrf_k": obj.get("rrf_k"),
             "window_mult": obj.get("window_mult"),
-            "index_name": obj.get("index_name"),
-            "index_key": obj.get("index_key"),
+            "collection_name": obj.get("collection_name"),
+            "encryption_key": obj.get("encryption_key"),
             "query_vectors": QueryRequestQueryVectors.from_dict(obj["query_vectors"]) if obj.get("query_vectors") is not None else None,
-            "query_contents": obj.get("query_contents"),
+            "query_document": obj.get("query_document"),
             "top_k": obj.get("top_k"),
             "n_probes": obj.get("n_probes"),
             "rerank_mult": obj.get("rerank_mult"),

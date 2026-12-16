@@ -25,7 +25,7 @@ from pydantic_core import to_jsonable_python
 
 class UserInfo(BaseModel):
     """
-    Summary of a single user scoped to an index.
+    Summary of a single user scoped to a collection.
     """ # noqa: E501
     user_id: StrictStr = Field(description="The user's id (hex).")
     permissions: List[StrictStr] = Field(description="Subset of {\"read\", \"write\"}.")

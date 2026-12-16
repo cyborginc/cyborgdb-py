@@ -26,15 +26,18 @@ from pydantic_core import to_jsonable_python
 
 class ListIDsRequest(BaseModel):
     """
-    Request model for listing all IDs in the index.
+    Request model for listing all IDs in the collection.
     """ # noqa: E501
-    index_name: Annotated[str, Field(min_length=1, strict=True, max_length=128)] = Field(description="ID name")
-    index_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for SDK-supplied indexes; must be omitted for KMS-backed indexes (the service resolves the KEK via the index's KMSBlob).")
-    __properties: ClassVar[List[str]] = ["index_name", "index_key"]
+    collection_name: Optional[Annotated[str, Field(min_length=1, strict=True, max_length=128)]] = Field(default=None, description="Name of the collection. Required (or its deprecated alias `index_name`).")
+    encryption_key: Optional[StrictStr] = Field(default=None, description="32-byte encryption key as hex string.  Required for collections created with an encryption key; must be omitted for KMS-backed collections (the service resolves the KEK via the collection's KMS envelope).")
+    __properties: ClassVar[List[str]] = ["collection_name", "encryption_key"]
 
-    @field_validator('index_name')
-    def index_name_validate_regular_expression(cls, value):
+    @field_validator('collection_name')
+    def collection_name_validate_regular_expression(cls, value):
         """Validates the regular expression"""
+        if value is None:
+            return value
+
         if not isinstance(value, str):
             value = str(value)
 
@@ -81,10 +84,10 @@ class ListIDsRequest(BaseModel):
             exclude=excluded_fields,
             exclude_none=True,
         )
-        # set to None if index_key (nullable) is None
+        # set to None if encryption_key (nullable) is None
         # and model_fields_set contains the field
-        if self.index_key is None and "index_key" in self.model_fields_set:
-            _dict['index_key'] = None
+        if self.encryption_key is None and "encryption_key" in self.model_fields_set:
+            _dict['encryption_key'] = None
 
         return _dict
 
@@ -98,8 +101,8 @@ class ListIDsRequest(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "index_name": obj.get("index_name"),
-            "index_key": obj.get("index_key")
+            "collection_name": obj.get("collection_name"),
+            "encryption_key": obj.get("encryption_key")
         })
         return _obj
 

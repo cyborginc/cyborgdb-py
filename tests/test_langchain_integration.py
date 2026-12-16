@@ -108,7 +108,7 @@ class TestLangChainIntegration(unittest.TestCase):
         # Test parameters
         cls.dimension = 384
         cls.base_url = "http://localhost:8000"
-        cls.api_key = os.getenv("CYBORGDB_API_KEY")
+        cls.api_key = os.getenv("CYBORGDB_API_KEY", "")
 
         # Test data
         cls.test_texts = [
@@ -162,15 +162,15 @@ class TestLangChainIntegration(unittest.TestCase):
             for index_name in self.index_names_to_cleanup:
                 try:
                     # Create a temporary encrypted index instance to delete it
-                    from cyborgdb.client.encrypted_index import EncryptedIndex
+                    from cyborgdb.client.encrypted_index import Collection
 
-                    index = EncryptedIndex(
-                        index_name=index_name,
-                        index_key=self.index_key,
+                    index = Collection(
+                        collection_name=index_name,
+                        encryption_key=self.index_key,
                         api=client.api,
                         api_client=client.api_client,
                     )
-                    index.delete_index()
+                    index.delete_collection()
                 except Exception:
                     pass
         except Exception:
@@ -183,8 +183,8 @@ class TestLangChainIntegration(unittest.TestCase):
 
         # Create vector store with mock embeddings
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -209,8 +209,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -225,7 +225,7 @@ class TestLangChainIntegration(unittest.TestCase):
         vectorstore.add_texts(texts=test_texts, metadatas=test_metadatas, ids=test_ids)
 
         # Use the underlying index to verify data storage
-        raw_items = vectorstore.index.get(test_ids, include=["metadata"])
+        raw_items = vectorstore.collection.get(test_ids, include=["metadata"])
 
         for i, item in enumerate(raw_items):
             # Verify that text is stored in metadata with _content key
@@ -247,8 +247,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -287,8 +287,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -323,8 +323,8 @@ class TestLangChainIntegration(unittest.TestCase):
 
         embeddings = MockEmbeddings(self.dimension)
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=embeddings,
@@ -352,8 +352,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -385,8 +385,8 @@ class TestLangChainIntegration(unittest.TestCase):
             texts=self.test_texts,
             embedding=MockEmbeddings(self.dimension),
             metadatas=self.test_metadata,
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             metric="cosine",
@@ -404,8 +404,8 @@ class TestLangChainIntegration(unittest.TestCase):
         vectorstore = CyborgVectorStore.from_documents(
             documents=self.test_documents,
             embedding=MockEmbeddings(self.dimension),
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
         )
@@ -420,8 +420,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -465,8 +465,8 @@ class TestLangChainIntegration(unittest.TestCase):
 
         async def run_async_tests():
             vectorstore = CyborgVectorStore(
-                index_name=index_name,
-                index_key=self.index_key,
+                collection_name=index_name,
+                encryption_key=self.index_key,
                 api_key=self.api_key,
                 base_url=self.base_url,
                 embedding=MockEmbeddings(self.dimension),
@@ -511,8 +511,8 @@ class TestLangChainIntegration(unittest.TestCase):
     #     additional_metadata = [{"index": i} for i in range(20)]
 
     #     vectorstore = CyborgVectorStore(
-    #         index_name=index_name,
-    #         index_key=self.index_key,
+    #         collection_name=index_name,
+    #         encryption_key=self.index_key,
     #         api_key=self.api_key,
     #         base_url=self.base_url,
     #         embedding=MockEmbeddings(self.dimension),
@@ -530,7 +530,7 @@ class TestLangChainIntegration(unittest.TestCase):
     #     )
 
     #     # Train the index
-    #     vectorstore.index.train(
+    #     vectorstore.collection.train(
     #         n_lists=n_lists,
     #         batch_size=2048,
     #         max_iters=100,
@@ -538,7 +538,7 @@ class TestLangChainIntegration(unittest.TestCase):
     #     )
 
     #     # Verify it's trained
-    #     self.assertTrue(vectorstore.index.is_trained())
+    #     self.assertTrue(vectorstore.collection.is_trained())
 
     #     # Test search on trained index
     #     results = vectorstore.similarity_search("test document", k=5)
@@ -550,8 +550,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -574,7 +574,7 @@ class TestLangChainIntegration(unittest.TestCase):
             )
 
         # Test delete with no IDs
-        success = vectorstore.delete(ids=None, delete_index=False)
+        success = vectorstore.delete(ids=None, delete_collection=False)
         self.assertFalse(success)
 
     def test_13_content_preserved_through_search(self):
@@ -583,8 +583,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -649,8 +649,8 @@ class TestLangChainIntegration(unittest.TestCase):
         precomputed_embeddings = mock_embedder.embed_documents(test_texts)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=mock_embedder,  # Still needed for queries
@@ -701,8 +701,8 @@ class TestLangChainIntegration(unittest.TestCase):
         )
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -746,8 +746,8 @@ class TestLangChainIntegration(unittest.TestCase):
         precomputed_embeddings = mock_embedder.embed_documents(texts)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=mock_embedder,
@@ -797,8 +797,8 @@ class TestLangChainIntegration(unittest.TestCase):
             embedding=mock_embedder,
             metadatas=test_metadata,
             embeddings=precomputed_embeddings,  # Pass pre-computed embeddings
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             metric="cosine",
@@ -814,8 +814,8 @@ class TestLangChainIntegration(unittest.TestCase):
         self.index_names_to_cleanup.append(index_name)
 
         vectorstore = CyborgVectorStore(
-            index_name=index_name,
-            index_key=self.index_key,
+            collection_name=index_name,
+            encryption_key=self.index_key,
             api_key=self.api_key,
             base_url=self.base_url,
             embedding=MockEmbeddings(self.dimension),
@@ -846,8 +846,8 @@ class TestLangChainIntegration(unittest.TestCase):
             precomputed_embeddings = mock_embedder.embed_documents(test_texts)
 
             vectorstore = CyborgVectorStore(
-                index_name=index_name,
-                index_key=self.index_key,
+                collection_name=index_name,
+                encryption_key=self.index_key,
                 api_key=self.api_key,
                 base_url=self.base_url,
                 embedding=mock_embedder,

@@ -21,10 +21,10 @@ from dotenv import load_dotenv
 import cyborgdb
 from helpers import wait_for, wait_for_ids, wait_until_gone
 from cyborgdb.openapi_client.models import (
-    CreateIndexRequest,
+    CreateCollectionRequest,
     DeleteRequest,
     GetRequest,
-    IndexOperationRequest,
+    CollectionOperationRequest,
     ListIDsRequest,
     QueryRequest,
     QueryRequestQueryVectors,
@@ -132,7 +132,7 @@ class TestAPIContract(unittest.TestCase):
         cls.dimension = 384  # Use dimension matching embedding model
         cls.test_vectors = generate_test_vectors(10, cls.dimension)
         cls.test_metadata = generate_test_metadata(10)
-        cls.index_name = f"test_contract_{uuid.uuid4().hex[:8]}"
+        cls.collection_name = f"test_contract_{uuid.uuid4().hex[:8]}"
         cls.index_key = None
         cls.client = None
         cls.index = None
@@ -142,7 +142,7 @@ class TestAPIContract(unittest.TestCase):
         """Clean up test resources."""
         if cls.index:
             try:
-                cls.index.delete_index()
+                cls.index.delete_collection()
             except Exception:
                 pass
 
@@ -154,7 +154,7 @@ class TestAPIContract(unittest.TestCase):
         # Define expected exports (core + optional)
         required_exports = {
             "Client",
-            "EncryptedIndex",
+            "Collection",
         }
 
         # These may have additional internal exports, but we check minimums
@@ -266,6 +266,50 @@ class TestAPIContract(unittest.TestCase):
         )
 
         validate_function_signature(
+            self.client.list_collections,
+            {},  # No parameters
+            "Client.list_collections",
+        )
+
+        validate_function_signature(
+            self.client.create_collection,
+            {
+                "collection_name": {
+                    "position": 0,
+                    "default": inspect.Parameter.empty,
+                },
+                "encryption_key": {"position": 1, "default": None},
+                "kms_name": {"position": 2, "default": None},
+                "dimension": {"position": 3, "default": None},
+                "embedding_model": {"position": 4, "default": None},
+                "metric": {"position": 5, "default": None},
+                "storage_precision": {"position": 6, "default": None},
+                "metadata_schema": {"position": 7, "default": None},
+                "text_fields": {"position": 8, "default": None},
+                "bm25_k1": {"position": 9, "default": None},
+                "bm25_b": {"position": 10, "default": None},
+                # Deprecated, keyword-only.
+                "index_key": {"position": 11, "default": None},
+            },
+            "Client.create_collection",
+        )
+
+        validate_function_signature(
+            self.client.load_collection,
+            {
+                "collection_name": {
+                    "position": 0,
+                    "default": inspect.Parameter.empty,
+                },
+                "encryption_key": {"position": 1, "default": None},
+                # Deprecated, keyword-only.
+                "index_key": {"position": 2, "default": None},
+            },
+            "Client.load_collection",
+        )
+
+        # The deprecated client methods keep their old signatures.
+        validate_function_signature(
             self.client.list_indexes,
             {},  # No parameters
             "Client.list_indexes",
@@ -312,9 +356,9 @@ class TestAPIContract(unittest.TestCase):
             self.client.get_health("unexpected_arg")
 
     def test_06_client_list_indexes(self):
-        """Test Client.list_indexes() with exact response format."""
+        """Test Client.list_collections() with exact response format."""
         # Call with no arguments
-        indexes = self.client.list_indexes()
+        indexes = self.client.list_collections()
 
         # Validate exact response type
         self.assertIsInstance(indexes, list)
@@ -323,44 +367,44 @@ class TestAPIContract(unittest.TestCase):
 
         # Test that it accepts no arguments
         with self.assertRaises(TypeError):
-            self.client.list_indexes("unexpected_arg")
+            self.client.list_collections("unexpected_arg")
 
     def test_08_client_create_index(self):
-        """Test Client.create_index() with strict parameter validation."""
+        """Test Client.create_collection() with strict parameter validation."""
         # Test with all parameters
-        index = self.client.create_index(
-            index_name=self.index_name,
-            index_key=self.index_key,
+        index = self.client.create_collection(
+            collection_name=self.collection_name,
+            encryption_key=self.index_key,
             dimension=self.dimension,
             embedding_model=None,
             metric="cosine",
         )
-        self.assertIsInstance(index, cyborgdb.EncryptedIndex)
+        self.assertIsInstance(index, cyborgdb.Collection)
 
-        self.assertEqual(index.index_name, self.index_name)
+        self.assertEqual(index.collection_name, self.collection_name)
         self.assertEqual(index.dimension, self.dimension)
         self.assertEqual(index.metric, "cosine")
 
         # Clean up this index
-        index.delete_index()
+        index.delete_collection()
 
         # Test with no dimension (auto-detected from first upsert)
-        index = self.client.create_index(
-            index_name=self.index_name,
-            index_key=self.index_key,
+        index = self.client.create_collection(
+            collection_name=self.collection_name,
+            encryption_key=self.index_key,
         )
 
-        self.assertEqual(index.index_name, self.index_name)
+        self.assertEqual(index.collection_name, self.collection_name)
         self.assertEqual(index.dimension, 0)
         self.assertEqual(index.metric, "euclidean")
 
         # Clean up this index
-        index.delete_index()
+        index.delete_collection()
 
         # Test with storage_precision
-        index = self.client.create_index(
-            index_name=self.index_name,
-            index_key=self.index_key,
+        index = self.client.create_collection(
+            collection_name=self.collection_name,
+            encryption_key=self.index_key,
             dimension=self.dimension,
             storage_precision="float16",
         )
@@ -368,61 +412,68 @@ class TestAPIContract(unittest.TestCase):
         self.assertEqual(index.dimension, self.dimension)
 
         # Clean up this index
-        index.delete_index()
+        index.delete_collection()
 
         # Test with all defaults + embedding model
-        index = self.client.create_index(
-            index_name=self.index_name,
-            index_key=self.index_key,
+        index = self.client.create_collection(
+            collection_name=self.collection_name,
+            encryption_key=self.index_key,
             embedding_model="all-MiniLM-L6-v2",
         )
-        self.assertIsInstance(index, cyborgdb.EncryptedIndex)
+        self.assertIsInstance(index, cyborgdb.Collection)
 
-        self.assertEqual(index.index_name, self.index_name)
+        self.assertEqual(index.collection_name, self.collection_name)
         self.assertEqual(index.dimension, 384)  # all-MiniLM-L6-v2 dimension
         self.assertEqual(index.metric, "euclidean")
 
         # Store this one for later tests
-        self.__class__.index_name = self.index_name
+        self.__class__.collection_name = self.collection_name
 
         # Store for later tests
         self.__class__.index = index
 
-        # Validate EncryptedIndex method signatures
+        # Validate Collection method signatures
         validate_function_signature(
             self.index.is_trained,
             {},  # No parameters
-            "EncryptedIndex.is_trained",
+            "Collection.is_trained",
         )
 
         validate_function_signature(
             self.index.is_training,
             {},  # No parameters
-            "EncryptedIndex.is_training",
+            "Collection.is_training",
         )
 
         validate_function_signature(
+            self.index.delete_collection,
+            {},  # No parameters
+            "Collection.delete_collection",
+        )
+
+        # Deprecated name, still callable the same way.
+        validate_function_signature(
             self.index.delete_index,
             {},  # No parameters
-            "EncryptedIndex.delete_index",
+            "Collection.delete_index",
         )
 
         validate_function_signature(
             self.index.list_ids,
             {},  # No parameters
-            "EncryptedIndex.list_ids",
+            "Collection.list_ids",
         )
 
         validate_function_signature(
             self.index.describe,
             {},  # No parameters
-            "EncryptedIndex.describe",
+            "Collection.describe",
         )
 
         validate_function_signature(
             self.index.get_num_vectors,
             {},  # No parameters
-            "EncryptedIndex.get_num_vectors",
+            "Collection.get_num_vectors",
         )
 
         validate_function_signature(
@@ -437,7 +488,7 @@ class TestAPIContract(unittest.TestCase):
                 "text_field_weights": {"position": 6, "default": None},
                 "require_all_terms": {"position": 7, "default": None},
             },
-            "EncryptedIndex.query_metadata",
+            "Collection.query_metadata",
         )
 
         # Check upsert signature - it has 2 parameters with second optional
@@ -452,7 +503,7 @@ class TestAPIContract(unittest.TestCase):
             {
                 "ids": {"position": 0, "default": inspect.Parameter.empty},
             },
-            "EncryptedIndex.delete",
+            "Collection.delete",
         )
 
         validate_function_signature(
@@ -461,10 +512,10 @@ class TestAPIContract(unittest.TestCase):
                 "ids": {"position": 0, "default": inspect.Parameter.empty},
                 "include": {
                     "position": 1,
-                    "default": ["vector", "contents", "metadata"],
+                    "default": ("vector", "document", "metadata"),
                 },
             },
-            "EncryptedIndex.get",
+            "Collection.get",
         )
 
         # Query is all-optional: the vector/content params plus the hybrid
@@ -473,7 +524,7 @@ class TestAPIContract(unittest.TestCase):
             self.index.query,
             {
                 "query_vectors": {"position": 0, "default": None},
-                "query_contents": {"position": 1, "default": None},
+                "query_document": {"position": 1, "default": None},
                 "top_k": {"position": 2, "default": None},
                 "n_probes": {"position": 3, "default": None},
                 "filters": {"position": 4, "default": None},
@@ -487,8 +538,10 @@ class TestAPIContract(unittest.TestCase):
                 "alpha": {"position": 12, "default": None},
                 "rrf_k": {"position": 13, "default": None},
                 "window_mult": {"position": 14, "default": None},
+                # Deprecated, keyword-only.
+                "query_contents": {"position": 15, "default": None},
             },
-            "EncryptedIndex.query",
+            "Collection.query",
         )
 
         validate_function_signature(
@@ -500,15 +553,15 @@ class TestAPIContract(unittest.TestCase):
                 "tolerance": {"position": 3, "default": None},
                 "max_memory": {"position": 4, "default": None},
             },
-            "EncryptedIndex.train",
+            "Collection.train",
         )
 
     def test_09_encrypted_index_properties(self):
-        """Test EncryptedIndex properties return exact expected types."""
+        """Test Collection properties return exact expected types."""
         # Test index_name property
-        name = self.index.index_name
+        name = self.index.collection_name
         self.assertIsInstance(name, str)
-        self.assertEqual(name, self.index_name)
+        self.assertEqual(name, self.collection_name)
 
         # Test the flat config properties (dimension/metric/n_lists)
         self.assertIsInstance(self.index.dimension, int)
@@ -516,7 +569,7 @@ class TestAPIContract(unittest.TestCase):
         self.assertIsInstance(self.index.n_lists, int)
 
     def test_09a_encrypted_index_describe(self):
-        """Test EncryptedIndex.describe() exact response format."""
+        """Test Collection.describe() exact response format."""
         described = self.index.describe()
 
         # embedding_model is present because test_08 kept the embedding-model
@@ -524,7 +577,8 @@ class TestAPIContract(unittest.TestCase):
         validate_exact_keys(
             described,
             {
-                "index_name",
+                "collection_name",
+                "index_name",  # deprecated copy of collection_name
                 "index_type",
                 "dimension",
                 "metric",
@@ -535,9 +589,10 @@ class TestAPIContract(unittest.TestCase):
                 "bm25",
                 "embedding_model",
             },
-            "EncryptedIndex.describe",
+            "Collection.describe",
         )
-        self.assertEqual(described["index_name"], self.index_name)
+        self.assertEqual(described["collection_name"], self.collection_name)
+        self.assertEqual(described["index_name"], self.collection_name)
         self.assertIsInstance(described["index_type"], str)
         self.assertEqual(described["dimension"], 384)
         self.assertEqual(described["metric"], "euclidean")
@@ -553,7 +608,7 @@ class TestAPIContract(unittest.TestCase):
             self.index.describe("unexpected")
 
     def test_10_encrypted_index_is_trained(self):
-        """Test EncryptedIndex.is_trained() exact behavior."""
+        """Test Collection.is_trained() exact behavior."""
         # Should return exactly a bool
         trained = self.index.is_trained()
         self.assertIsInstance(trained, bool)
@@ -564,7 +619,7 @@ class TestAPIContract(unittest.TestCase):
             self.index.is_trained("unexpected")
 
     def test_11_encrypted_index_is_training(self):
-        """Test EncryptedIndex.is_training() exact behavior."""
+        """Test Collection.is_training() exact behavior."""
         # Should return exactly a bool
         training = self.index.is_training()
         self.assertIsInstance(training, bool)
@@ -575,7 +630,7 @@ class TestAPIContract(unittest.TestCase):
             self.index.is_training("unexpected")
 
     def test_12_encrypted_index_upsert(self):
-        """Test EncryptedIndex.upsert() parameter validation."""
+        """Test Collection.upsert() parameter validation."""
         # Test 1: Prepare test data with contents as bytes (should work)
         items_bytes = []
         for i in range(2):
@@ -583,7 +638,7 @@ class TestAPIContract(unittest.TestCase):
                 "id": str(i),
                 "vector": self.test_vectors[i],
                 "metadata": self.test_metadata[i],
-                "contents": f"test content {i}".encode("utf-8"),
+                "document": f"test content {i}".encode("utf-8"),
             }
             items_bytes.append(item)
 
@@ -599,7 +654,7 @@ class TestAPIContract(unittest.TestCase):
             item = {
                 "id": str(i),
                 "metadata": self.test_metadata[i],
-                "contents": f"test content {i}",
+                "document": f"test content {i}",
             }
             items_strings.append(item)
 
@@ -614,7 +669,7 @@ class TestAPIContract(unittest.TestCase):
                 "id": str(i),
                 "vector": self.test_vectors[i % len(self.test_vectors)],
                 "metadata": self.test_metadata[i % len(self.test_metadata)],
-                "contents": f"test content {i}".encode("utf-8"),
+                "document": f"test content {i}".encode("utf-8"),
             }
             items_remaining.append(item)
 
@@ -634,7 +689,7 @@ class TestAPIContract(unittest.TestCase):
         wait_for_ids(self.index, [str(i) for i in range(15)])
 
     def test_13_encrypted_index_list_ids(self):
-        """Test EncryptedIndex.list_ids() exact response format."""
+        """Test Collection.list_ids() exact response format."""
         ids = self.index.list_ids()
 
         # Must return a list of strings
@@ -651,7 +706,7 @@ class TestAPIContract(unittest.TestCase):
             self.index.list_ids("unexpected")
 
     def test_13a_encrypted_index_get_num_vectors(self):
-        """Test EncryptedIndex.get_num_vectors() exact response format."""
+        """Test Collection.get_num_vectors() exact response format."""
         count = self.index.get_num_vectors()
 
         # Must be exactly an int (not a bool), counting the 15 ids test_12 upserted
@@ -663,7 +718,7 @@ class TestAPIContract(unittest.TestCase):
             self.index.get_num_vectors("unexpected")
 
     def test_14_encrypted_index_get(self):
-        """Test EncryptedIndex.get() with exact response validation."""
+        """Test Collection.get() with exact response validation."""
         ids_to_get = ["0", "5", "9"]
 
         # Test with default include parameter
@@ -675,10 +730,11 @@ class TestAPIContract(unittest.TestCase):
         # Each result should have exact keys based on default include
         for result in results:
             self.assertIsInstance(result, dict)
-            # Default include is ["vector", "contents", "metadata"]
+            # Default include is ("vector", "document", "metadata"); the text
+            # comes back under the deprecated key "contents" too.
             validate_exact_keys(
                 result,
-                {"id", "vector", "metadata", "contents"},
+                {"id", "vector", "metadata", "document", "contents"},
                 "get() result with default include",
             )
 
@@ -705,7 +761,7 @@ class TestAPIContract(unittest.TestCase):
                     result.get("metadata"), f"Metadata for ID {id_val} should be None"
                 )
                 self.assertIsNone(
-                    result.get("contents"), f"Contents for ID {id_val} should be None"
+                    result.get("document"), f"Document for ID {id_val} should be None"
                 )
                 continue
 
@@ -719,7 +775,8 @@ class TestAPIContract(unittest.TestCase):
             )
 
             # Check contents format (should be string, even if we uploaded bytes)
-            self.assertIsInstance(result["contents"], str)
+            self.assertIsInstance(result["document"], str)
+            self.assertEqual(result["contents"], result["document"])
             # Contents may be base64 encoded or decoded depending on server handling
 
         # Test with specific include parameter
@@ -737,7 +794,7 @@ class TestAPIContract(unittest.TestCase):
             validate_exact_keys(result, {"id"}, "get() result with include=[]")
 
     def test_15_encrypted_index_query(self):
-        """Test EncryptedIndex.query() with exact response validation."""
+        """Test Collection.query() with exact response validation."""
         query_vector = self.test_vectors[0]
 
         # Test query requesting distance and metadata explicitly.
@@ -963,7 +1020,7 @@ class TestAPIContract(unittest.TestCase):
         # Single text query (returns flat list directly)
         text_query = "test content for similarity search"
         results = self.index.query(
-            query_contents=text_query, top_k=3, include=["distance", "metadata"]
+            query_document=text_query, top_k=3, include=["distance", "metadata"]
         )
 
         # Should return flat list for single text query
@@ -981,7 +1038,7 @@ class TestAPIContract(unittest.TestCase):
 
         # Test text query with specific include parameter
         results = self.index.query(
-            query_contents="another test query",
+            query_document="another test query",
             top_k=5,
             include=["distance", "metadata"],
         )
@@ -996,7 +1053,7 @@ class TestAPIContract(unittest.TestCase):
 
         # Test text query with filters
         results = self.index.query(
-            query_contents="search for specific category",
+            query_document="search for specific category",
             top_k=10,
             filters={"category": "cat_1"},
             include=["metadata"],
@@ -1012,7 +1069,7 @@ class TestAPIContract(unittest.TestCase):
                 )
 
     def test_17_encrypted_index_upsert_binary(self):
-        """Test EncryptedIndex.upsert() with binary format vectors."""
+        """Test Collection.upsert() with binary format vectors."""
         # Generate binary vectors (raw float32 bytes)
         num_vectors = 5
         binary_items = []
@@ -1047,7 +1104,7 @@ class TestAPIContract(unittest.TestCase):
             self.assertEqual(result["metadata"]["index"], i)
 
     def test_18_encrypted_index_query_binary(self):
-        """Test EncryptedIndex.query() with binary format query vectors."""
+        """Test Collection.query() with binary format query vectors."""
         # Test with numpy array (binary format)
         query_vector = np.random.rand(self.dimension).astype(np.float32)
 
@@ -1101,7 +1158,7 @@ class TestAPIContract(unittest.TestCase):
                 )
 
     def test_19_encrypted_index_train(self):
-        """Test EncryptedIndex.train() parameter validation."""
+        """Test Collection.train() parameter validation."""
         # Test with no arguments (should use documented defaults)
         result = self.index.train()
         self.assertIsNone(result, "train must return None")
@@ -1121,7 +1178,7 @@ class TestAPIContract(unittest.TestCase):
         self.assertIsNone(result, "train must return None")
 
     def test_20_encrypted_index_delete(self):
-        """Test EncryptedIndex.delete() exact behavior."""
+        """Test Collection.delete() exact behavior."""
         ids_to_delete = ["0", "5"]
 
         # Must accept ids parameter
@@ -1140,38 +1197,40 @@ class TestAPIContract(unittest.TestCase):
             self.assertNotIn(deleted_id, remaining)
 
     def test_21_client_load_index(self):
-        """Test Client.load_index() exact behavior."""
+        """Test Client.load_collection() exact behavior."""
         # Test positional arguments
-        loaded = self.client.load_index(self.index_name, self.index_key)
-        self.assertIsInstance(loaded, cyborgdb.EncryptedIndex)
+        loaded = self.client.load_collection(self.collection_name, self.index_key)
+        self.assertIsInstance(loaded, cyborgdb.Collection)
 
         # Test keyword arguments
-        loaded = self.client.load_index(
-            index_name=self.index_name, index_key=self.index_key
+        loaded = self.client.load_collection(
+            collection_name=self.collection_name, encryption_key=self.index_key
         )
-        self.assertIsInstance(loaded, cyborgdb.EncryptedIndex)
+        self.assertIsInstance(loaded, cyborgdb.Collection)
 
         # Verify properties match
-        self.assertEqual(loaded.index_name, self.index_name)
+        self.assertEqual(loaded.collection_name, self.collection_name)
 
         # Test that extra arguments are rejected
         with self.assertRaises(TypeError):
-            self.client.load_index(self.index_name, self.index_key, "unexpected_arg")
+            self.client.load_collection(
+                self.collection_name, self.index_key, "unexpected_arg"
+            )
 
     def test_22_encrypted_index_delete_index(self):
-        """Test EncryptedIndex.delete_index() exact behavior."""
+        """Test Collection.delete_collection() exact behavior."""
         # Should accept no arguments
-        result = self.index.delete_index()
+        result = self.index.delete_collection()
         self.assertIsNone(result, "delete_index must return None")
 
         wait_for(
-            lambda: self.index_name not in self.client.list_indexes(),
-            f"{self.index_name} disappears from list_indexes",
+            lambda: self.collection_name not in self.client.list_collections(),
+            f"{self.collection_name} disappears from list_indexes",
         )
 
         # Verify deletion
-        indexes = self.client.list_indexes()
-        self.assertNotIn(self.index_name, indexes)
+        indexes = self.client.list_collections()
+        self.assertNotIn(self.collection_name, indexes)
 
         # Clear reference
         self.__class__.index = None
@@ -1190,34 +1249,36 @@ class TestSDKConstructionOffline(unittest.TestCase):
         )
 
     def test_create_index_requires_key_or_kms_name(self):
-        """create_index must raise ValueError when both index_key and kms_name are absent."""
+        """create_collection must raise ValueError when both encryption_key and kms_name are absent."""
         with self.assertRaises(ValueError) as ctx:
-            self.client.create_index(index_name="x")
-        self.assertIn("index_key", str(ctx.exception))
+            self.client.create_collection(collection_name="x")
+        self.assertIn("encryption_key", str(ctx.exception))
         self.assertIn("kms_name", str(ctx.exception))
 
     def test_create_index_request_serializes_kms_name(self):
-        """CreateIndexRequest with kms_name only must omit index_key from the
+        """CreateCollectionRequest with kms_name only must omit index_key from the
         outgoing payload and include kms_name."""
-        req = CreateIndexRequest(index_name="x", kms_name="vendor-slot")
+        req = CreateCollectionRequest(collection_name="x", kms_name="vendor-slot")
         payload = req.to_dict()
 
-        self.assertEqual(payload["index_name"], "x")
+        self.assertEqual(payload["collection_name"], "x")
         self.assertEqual(payload["kms_name"], "vendor-slot")
         # index_key was not set, so it should be absent (exclude_none) from the
         # serialized payload — the service treats absence as "KMS-resolved."
-        self.assertNotIn("index_key", payload)
+        self.assertNotIn("encryption_key", payload)
 
     def test_create_index_request_serializes_both_key_and_kms_name(self):
         """provider:none mixed mode: both index_key and kms_name are present
         on the wire. The SDK must serialize both — index_key as 64-char hex,
         kms_name as the slot name — and not drop either."""
         key_hex = "ab" * 32
-        req = CreateIndexRequest(index_name="x", index_key=key_hex, kms_name="plain")
+        req = CreateCollectionRequest(
+            collection_name="x", encryption_key=key_hex, kms_name="plain"
+        )
         payload = req.to_dict()
 
-        self.assertEqual(payload["index_name"], "x")
-        self.assertEqual(payload["index_key"], key_hex)
+        self.assertEqual(payload["collection_name"], "x")
+        self.assertEqual(payload["encryption_key"], key_hex)
         self.assertEqual(payload["kms_name"], "plain")
 
     def test_create_index_forwards_both_key_and_kms_name(self):
@@ -1228,46 +1289,46 @@ class TestSDKConstructionOffline(unittest.TestCase):
         key = cyborgdb.Client.generate_key()
         captured = {}
 
-        def fake_create(create_index_request, **kwargs):
-            captured["req"] = create_index_request
+        def fake_create(create_collection_request, **kwargs):
+            captured["req"] = create_collection_request
 
-        self.client.api.create_index = fake_create
+        self.client.api.collections.create_collection = fake_create
 
-        index = self.client.create_index(
-            index_name="x", index_key=key, kms_name="plain", dimension=8
+        index = self.client.create_collection(
+            collection_name="x", encryption_key=key, kms_name="plain", dimension=8
         )
-        self.assertIsInstance(index, cyborgdb.EncryptedIndex)
+        self.assertIsInstance(index, cyborgdb.Collection)
 
         payload = captured["req"].to_dict()
         self.assertEqual(payload["kms_name"], "plain")
-        self.assertEqual(len(payload["index_key"]), 64)  # 32-byte key as hex
+        self.assertEqual(len(payload["encryption_key"]), 64)  # 32-byte key as hex
 
     def test_index_name_readable_on_keyless_index(self):
-        """EncryptedIndex.index_name must be publicly readable for KMS-backed
+        """Collection.collection_name must be publicly readable for KMS-backed
         (keyless) indexes — callers rely on it after load_index(name)."""
-        idx = cyborgdb.EncryptedIndex(
-            index_name="kms-index",
-            index_key=None,
+        idx = cyborgdb.Collection(
+            collection_name="kms-index",
+            encryption_key=None,
             api=self.client.api,
             api_client=self.client.api_client,
         )
-        self.assertEqual(idx.index_name, "kms-index")
+        self.assertEqual(idx.collection_name, "kms-index")
 
     def test_load_index_without_key_builds_keyless_request(self):
-        """IndexOperationRequest must accept an absent index_key for the
+        """CollectionOperationRequest must accept an absent index_key for the
         KMS-backed load path, and the serialized payload must omit it."""
-        req = IndexOperationRequest(index_name="x")
+        req = CollectionOperationRequest(collection_name="x")
         payload = req.to_dict()
 
-        self.assertEqual(payload["index_name"], "x")
-        self.assertNotIn("index_key", payload)
+        self.assertEqual(payload["collection_name"], "x")
+        self.assertNotIn("encryption_key", payload)
 
     def test_load_index_explicit_none_matches_omitted(self):
-        """Client.load_index(name, None) must behave the same as load_index(name).
-        Internally we pass index_key=None into EncryptedIndex; the offline check
+        """Client.load_collection(name, None) must behave the same as load_index(name).
+        Internally we pass encryption_key=None into Collection; the offline check
         here is that the explicit-None path doesn't trip key-length validation."""
         try:
-            self.client.load_index("x", None)
+            self.client.load_collection("x", None)
         except ValueError as e:
             # Server reachable: load_index wraps the describe ApiException
             # (401/404/etc.) as ValueError. The only client-side regression
@@ -1277,11 +1338,11 @@ class TestSDKConstructionOffline(unittest.TestCase):
             pass  # server unreachable (no live service) — not a key-path bug
 
     def test_encrypted_index_handles_none_key(self):
-        """EncryptedIndex constructed without a key (KMS-backed) must not crash
-        on _key_to_hex(); the request models must then receive index_key=None."""
-        idx = cyborgdb.EncryptedIndex(
-            index_name="x",
-            index_key=None,
+        """Collection constructed without a key (KMS-backed) must not crash
+        on _key_to_hex(); the request models must then receive encryption_key=None."""
+        idx = cyborgdb.Collection(
+            collection_name="x",
+            encryption_key=None,
             api=self.client.api,
             api_client=self.client.api_client,
         )
@@ -1289,16 +1350,16 @@ class TestSDKConstructionOffline(unittest.TestCase):
 
         # Explicitly-set None pydantic field serializes as null (distinct from
         # omission); the service treats both as "no key, resolve via KMS."
-        req = IndexOperationRequest(
-            index_name=idx.index_name, index_key=idx._key_to_hex()
+        req = CollectionOperationRequest(
+            collection_name=idx.collection_name, encryption_key=idx._key_to_hex()
         )
         payload = req.to_dict()
-        self.assertEqual(payload["index_name"], "x")
-        self.assertIsNone(payload.get("index_key"))
+        self.assertEqual(payload["collection_name"], "x")
+        self.assertIsNone(payload.get("encryption_key"))
 
     def test_client_constructs_without_api_key(self):
         """Client.__init__ must accept an absent api_key so the SDK can talk to
-        a service running with auth disabled (no ``CYBORGDB_SERVICE_ROOT_KEY``).
+        a service running with auth disabled (no ``CYBORGDB_ROOT_API_KEY``).
         The constructed client must not register an X-API-Key header, and
         ``_request_headers`` must omit the key entirely rather than send an
         empty string or KeyError on a missing config entry."""
@@ -1319,7 +1380,7 @@ class TestSDKConstructionOffline(unittest.TestCase):
 
     def test_all_data_plane_requests_accept_none_key(self):
         """Every data-plane request model the SDK constructs must accept
-        ``index_key=None`` so KMS-backed indexes can use them without an SDK
+        ``encryption_key=None`` so KMS-backed indexes can use them without an SDK
         key. Regression risk: if the openapi regen changed `index_key` back
         to required on any of these, the SDK breaks at runtime, not at type-
         check time."""
@@ -1336,11 +1397,11 @@ class TestSDKConstructionOffline(unittest.TestCase):
         ]
         for model_cls, kwargs in models_and_kwargs:
             with self.subTest(model=model_cls.__name__):
-                req = model_cls(index_key=None, **kwargs)
+                req = model_cls(encryption_key=None, **kwargs)
                 payload = req.to_dict()
                 # index_key is either absent or null on the wire — both are
                 # equivalent to the service's "no key" path.
-                self.assertIsNone(payload.get("index_key"))
+                self.assertIsNone(payload.get("encryption_key"))
 
 
 if __name__ == "__main__":

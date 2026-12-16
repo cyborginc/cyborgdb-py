@@ -18,11 +18,11 @@ from .exceptions import (
     TransportError,
 )
 
-# Re-export from encrypted_index.py
 # MetadataResult is re-exported so callers can annotate query_metadata rows,
 # mirroring cyborgdb_core's public surface.
-from .client.encrypted_index import EncryptedIndex, MetadataResult
-from .client.async_encrypted_index import AsyncEncryptedIndex
+from .client.encrypted_index import Collection, MetadataResult
+from .client.async_encrypted_index import AsyncCollection
+from ._deprecation import deprecated_module_getattr
 
 # Re-export demo functionality
 from .demo import get_demo_api_key
@@ -61,11 +61,21 @@ try:
 except PackageNotFoundError:
     __version__ = "0.0.0.dev0"
 
+# Deprecated class names, and the classes that replaced them.
+_DEPRECATED_NAMES = {
+    "EncryptedIndex": ("Collection", Collection),
+    "AsyncEncryptedIndex": ("AsyncCollection", AsyncCollection),
+}
+
+
+__getattr__ = deprecated_module_getattr(__name__, _DEPRECATED_NAMES)
+
+
 __all__ = [
     "Client",
-    "EncryptedIndex",
+    "Collection",
     "AsyncClient",
-    "AsyncEncryptedIndex",
+    "AsyncCollection",
     "MetadataResult",
     "CyborgVectorStore",
     "get_demo_api_key",

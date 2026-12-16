@@ -11,17 +11,12 @@ import secrets
 import logging
 from pydantic import ValidationError as PydanticValidationError
 
-# Import from the OpenAPI generated models
-from cyborgdb.openapi_client.models import (
-    CreateIndexRequest as _OpenAPICreateIndexRequest,
-)
-
 # Import the OpenAPI generated client
 try:
+    import cyborgdb.openapi_client.api as _api_module
     from cyborgdb.openapi_client.api_client import ApiClient, Configuration
-    from cyborgdb.openapi_client.api.default_api import DefaultApi
-
     from cyborgdb.openapi_client.exceptions import ApiException
+    from cyborgdb.openapi_client.models import CreateCollectionRequest
 except ImportError:
     raise ImportError(
         "Failed to import openapi_client. Make sure the OpenAPI client library is properly installed."
@@ -36,10 +31,17 @@ from cyborgdb.client._request_builders import (
     parse_training_status,
     request_headers,
     validate_bm25_params,
-    validate_index_key,
+    validate_encryption_key,
 )
+from cyborgdb._deprecation import (
+    deprecated_module_getattr,
+    legacy_create_request,
+    renamed_argument,
+    warn_deprecated,
+)
+from cyborgdb.client._apis import ServiceApis
 from cyborgdb.client._response_guard import ResponseValidationGuard
-from cyborgdb.client.encrypted_index import EncryptedIndex
+from cyborgdb.client.encrypted_index import Collection
 from cyborgdb.exceptions import (
     CyborgDBError,
     ValidationError,
@@ -65,34 +67,45 @@ class _GuardedApiClient(ResponseValidationGuard, ApiClient):
 
 __all__ = [
     "Client",
-    "EncryptedIndex",
+    "Collection",
 ]
 
-CreateIndexRequest = _OpenAPICreateIndexRequest
+
+_CreateIndexRequest = legacy_create_request(CreateCollectionRequest)
+
+
+# Deprecated names still importable from this module, and what replaced them.
+_DEPRECATED_NAMES = {
+    "EncryptedIndex": ("Collection", Collection),
+    "CreateIndexRequest": ("CreateCollectionRequest", _CreateIndexRequest),
+}
+
+
+__getattr__ = deprecated_module_getattr(__name__, _DEPRECATED_NAMES)
 
 
 class Client:
     """
     Client for interacting with CyborgDB via REST API.
 
-    This class provides methods for creating, loading, and managing encrypted indexes.
+    This class provides methods for creating, loading, and managing encrypted
+    collections.
 
     The ``api_key`` passed at construction is sent as the ``X-API-Key`` header
-    on every request and may be any of three kinds, depending on how the
-    service is deployed:
+    on every request. What it must be depends on how the service is deployed:
 
-    - **Single service key** — the default; the one ``CYBORGDB_API_KEY`` the
-      service was started with. Full access, no RBAC.
-    - **Root key** — when the service runs with ``CYBORGDB_SERVICE_ROOT_KEY`` set,
-      RBAC is on. A client using the root key has admin access and can mint
-      per-user keys via :meth:`EncryptedIndex.create_user`.
+    - **No authentication** — the default, when the service runs without
+      ``CYBORGDB_ROOT_API_KEY``. Every request is accepted, so ``api_key``
+      can be omitted.
+    - **Root key** — when the service runs with ``CYBORGDB_ROOT_API_KEY`` set,
+      every request needs a key. The root key has admin access and can mint
+      per-user keys via :meth:`Collection.create_user`.
     - **User key** (``cdbk_...``) — minted by ``create_user`` and scoped to one
-      index with ``read`` / ``write`` permissions enforced cryptographically.
-      A user client calls ``load_index(name)`` with **no** ``index_key`` (the
-      service resolves it), then performs the data operations its permissions
-      allow. User keys work only against KMS-backed indexes (the service must
-      be able to resolve the index KEK server-side); SDK-supplied-KEK indexes
-      have no server-side key to resolve for a user.
+      collection with ``read`` / ``write`` permissions enforced
+      cryptographically. A user client calls ``load_collection(name)`` with
+      **no** ``encryption_key``, then performs the data operations its
+      permissions allow. This works on both KMS-backed collections and those
+      created with ``encryption_key``.
     """
 
     def __init__(self, base_url, api_key: Optional[str] = None, verify_ssl=None):
@@ -106,7 +119,7 @@ class Client:
         # MaxRetryError, discarding the response the caller needs.
         # redirect=False: urllib3 only strips Authorization/Cookie on a
         # cross-host redirect, so following one would forward X-API-Key,
-        # X-Index-Key and any index_key body; httpx (async) doesn't follow either.
+        # X-Encryption-Key and any encryption_key body; httpx (async) doesn't follow either.
         self.config.retries = urllib3.util.Retry(
             total=1,
             allowed_methods=None,
@@ -149,7 +162,7 @@ class Client:
         # Create the API client
         try:
             self.api_client = _GuardedApiClient(self.config)
-            self.api = DefaultApi(self.api_client)
+            self.api = ServiceApis(_api_module, self.api_client)
 
             # If API key was provided, also set it directly in default headers
             if api_key:
@@ -161,7 +174,7 @@ class Client:
     def _request_headers(self) -> Dict[str, str]:
         """Build the request headers for data-path calls. Only includes
         ``X-API-Key`` when one is configured; when the service has auth
-        disabled (no ``CYBORGDB_SERVICE_ROOT_KEY`` set) the SDK can be
+        disabled (no ``CYBORGDB_ROOT_API_KEY`` set) the SDK can be
         constructed with no api_key and we must not send an empty
         header (and must not crash indexing into an empty config dict)."""
         return request_headers(self.config.api_key.get("X-API-Key"))
@@ -169,7 +182,7 @@ class Client:
     @staticmethod
     def generate_key(save: bool = False) -> bytes:
         """
-        Generate a secure 32-byte key for use with CyborgDB indexes.
+        Generate a secure 32-byte encryption key for a CyborgDB collection.
 
         Args:
             save (bool): If True, save the key to a file in the user's home directory
@@ -180,45 +193,51 @@ class Client:
         if not save:
             return secrets.token_bytes(32)
 
+        # The file keeps its pre-v0.19 name so keys saved earlier still load.
         key_path = Path.home() / ".cyborgdb" / "index_key"
         key_path.parent.mkdir(parents=True, exist_ok=True)
 
         if key_path.exists():
             if key_path.stat().st_size == 32:
                 logger.warning(
-                    f"Loading existing index key from '{key_path}'.\nSaving keys is not recommended for production use."
+                    f"Loading existing encryption key from '{key_path}'.\nSaving keys is not recommended for production use."
                 )
                 return key_path.read_bytes()
 
         key = secrets.token_bytes(32)
         key_path.write_bytes(key)
         logger.warning(
-            f"Generated new index key and saved to '{key_path}'.\nSaving keys is not recommended for production use."
+            f"Generated new encryption key and saved to '{key_path}'.\nSaving keys is not recommended for production use."
         )
         return key
 
-    def list_indexes(self) -> List[str]:
+    def list_collections(self) -> List[str]:
         """
-        Get a list of all encrypted index names accessible via the client.
+        Get the names of all collections accessible via the client.
 
         Returns:
-            A list of index names.
+            A list of collection names.
 
         Raises:
-            CyborgDBError: If the list of indexes could not be retrieved.
+            CyborgDBError: If the list of collections could not be retrieved.
         """
         try:
-            response = self.api.list_indexes()
-            return response.indexes
+            response = self.api.collections.list_collections()
+            return response.collections
         except _TRANSLATED_ERRORS as e:
-            error = translate_api_error(e, "Failed to list indexes")
+            error = translate_api_error(e, "Failed to list collections")
             cause = safe_cause(e)
         raise error from cause
 
-    def create_index(
+    def list_indexes(self) -> List[str]:
+        """Deprecated: use :meth:`list_collections`."""
+        warn_deprecated("list_indexes()", "list_collections()")
+        return self.list_collections()
+
+    def create_collection(
         self,
-        index_name: str,
-        index_key: Optional[bytes] = None,
+        collection_name: str,
+        encryption_key: Optional[bytes] = None,
         kms_name: Optional[str] = None,
         dimension: Optional[int] = None,
         embedding_model: Optional[str] = None,
@@ -230,19 +249,22 @@ class Client:
         text_fields: Optional[List[str]] = None,
         bm25_k1: Optional[float] = None,
         bm25_b: Optional[float] = None,
-    ) -> EncryptedIndex:
+        *,
+        index_key: Optional[bytes] = None,
+    ) -> Collection:
         """
-        Create and return a new encrypted DiskIVF index.
+        Create and return a new encrypted collection (a DiskIVF index).
 
-        At least one of ``index_key`` or ``kms_name`` must be provided, and
+        At least one of ``encryption_key`` or ``kms_name`` must be provided, and
         the service accepts exactly one of them:
 
-        - ``index_key`` only — the SDK supplies the 32-byte wrapping key; the
-          service records the index as ``provider: none`` and does no KMS
-          round-trips. The same key must be re-supplied to ``load_index``.
+        - ``encryption_key`` only — the SDK supplies the 32-byte wrapping key;
+          the service records the collection as ``provider: none`` and does no
+          KMS round-trips. The same key must be re-supplied to
+          ``load_collection``.
         - ``kms_name`` only — the service generates the key and wraps it under
           the named ``kms.registry`` entry (``aws-kms`` / ``aws``); the SDK
-          never sees the plaintext key, and ``load_index`` needs no key.
+          never sees the plaintext key, and ``load_collection`` needs no key.
 
         Supplying both is forwarded as-is and rejected by the service with a
         400, for every provider: the named slot already determines the key
@@ -266,16 +288,16 @@ class Client:
 
         Fields left out are filterable (opt-out posture). ``filterable`` builds
         inverted-index postings; ``pattern`` additionally builds a regex
-        dictionary and requires ``filterable=True``. On :meth:`EncryptedIndex.query`
+        dictionary and requires ``filterable=True``. On :meth:`Collection.query`
         this only decides how a filter is resolved — index vs. post-filter, same
-        rows either way. On :meth:`EncryptedIndex.query_metadata` it is enforced:
+        rows either way. On :meth:`Collection.query_metadata` it is enforced:
         only ``pattern`` fields accept ``$regex``/``$contains``, and
         non-filterable fields cannot be filtered on at all.
 
         A third policy, ``full_text``, routes the field's string value through
         the BM25 analyzer instead of exact-match indexing, making it searchable
-        by :meth:`EncryptedIndex.query_metadata` (``text=...``) and hybrid
-        :meth:`EncryptedIndex.query` (``text=...``). ``full_text=True`` implies
+        by :meth:`Collection.query_metadata` (``text=...``) and hybrid
+        :meth:`Collection.query` (``text=...``). ``full_text=True`` implies
         ``filterable=False`` and is incompatible with ``pattern=True``::
 
             {"body": {"full_text": True}}
@@ -284,30 +306,38 @@ class Client:
         ``metadata_schema``. ``bm25_k1`` (term-frequency saturation, default
         1.2) and ``bm25_b`` (length-normalization strength, default 0.75) tune
         the scorer; both require at least one full-text field. BM25 search is
-        opt-in and derived — an index with no full-text field writes no BM25
-        config at all.
-        """
-        if index_key is None and kms_name is None:
-            raise ValidationError("create_index requires index_key, kms_name, or both")
+        opt-in and derived — a collection with no full-text field writes no
+        BM25 config at all.
 
-        if index_key is not None:
-            validate_index_key(index_key)
+        ``index_key`` is the deprecated name for ``encryption_key``; passing
+        both is a ``ValidationError``.
+        """
+        encryption_key = renamed_argument(
+            "encryption_key", encryption_key, "index_key", index_key
+        )
+        if encryption_key is None and kms_name is None:
+            raise ValidationError(
+                "create_collection requires exactly one of encryption_key or kms_name"
+            )
+
+        if encryption_key is not None:
+            validate_encryption_key(encryption_key)
 
         validate_bm25_params(bm25_k1, bm25_b)
 
         try:
             # Build the handle first (no network I/O); it owns the single
             # hex encoding of the key, which we reuse for the request below.
-            index = EncryptedIndex(
-                index_name=index_name,
-                index_key=index_key,
+            collection = Collection(
+                collection_name=collection_name,
+                encryption_key=encryption_key,
                 api=self.api,
                 api_client=self.api_client,
             )
 
-            request = CreateIndexRequest(
-                index_name=index_name,
-                index_key=index._key_to_hex(),
+            request = CreateCollectionRequest(
+                collection_name=collection_name,
+                encryption_key=collection._key_to_hex(),
                 kms_name=kms_name,
                 dimension=dimension,
                 embedding_model=embedding_model,
@@ -319,52 +349,105 @@ class Client:
                 bm25_b=bm25_b,
             )
 
-            self.api.create_index(
-                create_index_request=request,
+            self.api.collections.create_collection(
+                create_collection_request=request,
                 _headers=self._request_headers(),
             )
 
-            return index
+            return collection
 
         except _TRANSLATED_ERRORS as e:
-            error = translate_api_error(e, "Failed to create index")
+            error = translate_api_error(e, "Failed to create collection")
             cause = safe_cause(e)
         raise error from cause
 
-    def load_index(
+    def create_index(
         self,
         index_name: str,
         index_key: Optional[bytes] = None,
-    ) -> EncryptedIndex:
-        """
-        Load an existing encrypted index by name.
+        kms_name: Optional[str] = None,
+        dimension: Optional[int] = None,
+        embedding_model: Optional[str] = None,
+        metric: Optional[str] = None,
+        storage_precision: Optional[
+            Literal["float32", "float16", "tq12", "tq8", "tq6", "tq4"]
+        ] = None,
+        metadata_schema: Optional[Dict[str, Dict[str, bool]]] = None,
+        text_fields: Optional[List[str]] = None,
+        bm25_k1: Optional[float] = None,
+        bm25_b: Optional[float] = None,
+    ) -> Collection:
+        """Deprecated: use :meth:`create_collection`, which takes the same
+        arguments with ``collection_name`` and ``encryption_key`` in place of
+        ``index_name`` and ``index_key``."""
+        warn_deprecated("create_index()", "create_collection()")
+        return self.create_collection(
+            index_name,
+            index_key,
+            kms_name=kms_name,
+            dimension=dimension,
+            embedding_model=embedding_model,
+            metric=metric,
+            storage_precision=storage_precision,
+            metadata_schema=metadata_schema,
+            text_fields=text_fields,
+            bm25_k1=bm25_k1,
+            bm25_b=bm25_b,
+        )
 
-        ``index_key`` is required for ``provider: none`` indexes (the SDK owns
-        the KEK). For KMS-backed indexes the service resolves the DEK via the
-        stored ``KMSBlob``, so ``index_key`` can be omitted.
+    def load_collection(
+        self,
+        collection_name: str,
+        encryption_key: Optional[bytes] = None,
+        *,
+        index_key: Optional[bytes] = None,
+    ) -> Collection:
         """
-        if index_key is not None:
-            validate_index_key(index_key)
+        Load an existing encrypted collection by name.
+
+        ``encryption_key`` is required for a collection created with one (the
+        SDK owns the key). For a KMS-backed collection the service resolves
+        the key itself, so ``encryption_key`` can be omitted.
+
+        ``index_key`` is the deprecated name for ``encryption_key``; passing
+        both is a ``ValidationError``.
+        """
+        encryption_key = renamed_argument(
+            "encryption_key", encryption_key, "index_key", index_key
+        )
+        if encryption_key is not None:
+            validate_encryption_key(encryption_key)
 
         try:
-            index = EncryptedIndex(
-                index_name=index_name,
-                index_key=index_key,
+            collection = Collection(
+                collection_name=collection_name,
+                encryption_key=encryption_key,
                 api=self.api,
                 api_client=self.api_client,
             )
 
-            # Probe the describe endpoint so a missing/inaccessible index
+            # Probe the describe endpoint so a missing/inaccessible collection
             # raises here instead of silently returning a phantom handle.
             # The probe also primes the handle's metadata cache.
-            index._describe()
+            collection._describe()
 
-            return index
+            return collection
 
         except _TRANSLATED_ERRORS as e:
-            error = translate_api_error(e, f"Failed to load index '{index_name}'")
+            error = translate_api_error(
+                e, f"Failed to load collection '{collection_name}'"
+            )
             cause = safe_cause(e)
         raise error from cause
+
+    def load_index(
+        self, index_name: str, index_key: Optional[bytes] = None
+    ) -> Collection:
+        """Deprecated: use :meth:`load_collection`, which takes
+        ``collection_name`` and ``encryption_key`` in place of ``index_name``
+        and ``index_key``."""
+        warn_deprecated("load_index()", "load_collection()")
+        return self.load_collection(index_name, index_key)
 
     def get_health(self) -> Dict[str, str]:
         """
@@ -377,7 +460,7 @@ class Client:
             CyborgDBError: If the health status could not be retrieved.
         """
         try:
-            return self.api.health_check()
+            return self.api.service.health_check()
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get health status")
             cause = safe_cause(e)
@@ -388,15 +471,18 @@ class Client:
         Get the service's training queue.
 
         Returns:
-            ``{"training_indexes": [...], "retrain_threshold": int}``: the
-            indexes being trained or queued for training, and the vector count
-            past which an untrained index is trained automatically.
+            A dict with ``training_collections`` (the collections being
+            trained or queued for training), ``queued_collections`` (those
+            still waiting), ``currently_training`` (the collection training
+            now, or ``""``) and ``worker_running``. ``training_indexes`` and
+            ``queued_indexes`` repeat the two lists under their deprecated
+            names.
 
         Raises:
             CyborgDBError: If the training status could not be retrieved.
         """
         try:
-            response = self.api.get_training_status()
+            response = self.api.collections.get_training_status()
             return parse_training_status(response)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to get training status")
@@ -405,7 +491,8 @@ class Client:
 
     def list_embedding_models(self) -> List[Dict[str, Any]]:
         """
-        List the embedding models ``create_index(embedding_model=...)`` accepts.
+        List the embedding models ``create_collection(embedding_model=...)``
+        accepts.
 
         Nothing is downloaded; this reads the service's model table.
 
@@ -413,7 +500,7 @@ class Client:
             One dict per model, with ``name`` (the canonical id; the bare name
             without the organization prefix is accepted too, in any case),
             ``revision`` (the pinned upstream revision of its weights),
-            ``dimension`` (the index dimension the model produces),
+            ``dimension`` (the vector dimension the model produces),
             ``max_seq_length`` (longer inputs are truncated) and ``normalize``
             (whether its vectors are unit length).
 
@@ -421,7 +508,7 @@ class Client:
             CyborgDBError: If the model list could not be retrieved.
         """
         try:
-            response = self.api.list_embedding_models()
+            response = self.api.service.list_embedding_models()
             return parse_embedding_models(response)
         except _TRANSLATED_ERRORS as e:
             error = translate_api_error(e, "Failed to list embedding models")

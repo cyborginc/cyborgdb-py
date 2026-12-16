@@ -1,7 +1,8 @@
 """Wire shape of the user-management calls, without a service.
 
-The service takes the index key in the X-Index-Key header on all three user
-endpoints (create, list, delete) and rejects a body ``index_key`` on create.
+The service takes the encryption key in the X-Encryption-Key header on all
+three user endpoints (create, list, delete) and rejects a body
+``encryption_key`` on create.
 These tests pin that through the generated serializers, sync and async, and
 through the SDK methods that call them.
 """
@@ -12,12 +13,12 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from cyborgdb import AsyncEncryptedIndex, EncryptedIndex
-from cyborgdb.openapi_client import ApiClient, Configuration, DefaultApi
+from cyborgdb import AsyncCollection, Collection
+from cyborgdb.openapi_client import ApiClient, Configuration, UsersApi
 from cyborgdb.openapi_client.models import CreateUserRequest, CreateUserResponse
 from cyborgdb.openapi_client_async import ApiClient as AsyncApiClient
 from cyborgdb.openapi_client_async import Configuration as AsyncConfiguration
-from cyborgdb.openapi_client_async import DefaultApi as AsyncDefaultApi
+from cyborgdb.openapi_client_async import UsersApi as AsyncUsersApi
 from cyborgdb.openapi_client_async.models import (
     CreateUserRequest as AsyncCreateUserRequest,
 )
@@ -27,8 +28,8 @@ KEY_HEX = KEY.hex()
 
 
 def _serializers():
-    sync_api = DefaultApi(ApiClient(Configuration(host="http://svc")))
-    async_api = AsyncDefaultApi(AsyncApiClient(AsyncConfiguration(host="http://svc")))
+    sync_api = UsersApi(ApiClient(Configuration(host="http://svc")))
+    async_api = AsyncUsersApi(AsyncApiClient(AsyncConfiguration(host="http://svc")))
     return [
         ("sync", sync_api, CreateUserRequest),
         ("async", async_api, AsyncCreateUserRequest),
@@ -48,8 +49,8 @@ def test_create_user_sends_the_key_as_a_header(name, api, request_model):
         "idx", request_model(permissions=["read"]), KEY_HEX, None, None, None, 0
     )
     assert method == "POST"
-    assert url.endswith("/v1/indexes/idx/users")
-    assert headers.get("X-Index-Key") == KEY_HEX
+    assert url.endswith("/v1/collections/idx/users")
+    assert headers.get("X-Encryption-Key") == KEY_HEX
     assert _body(body) == {"permissions": ["read"]}
 
 
@@ -58,8 +59,8 @@ def test_create_user_omits_the_header_without_a_key(name, api, request_model):
     _, _, headers, body, _ = api._create_user_serialize(
         "idx", request_model(permissions=["read"]), None, None, None, None, 0
     )
-    assert "X-Index-Key" not in headers
-    assert "index_key" not in _body(body)
+    assert "X-Encryption-Key" not in headers
+    assert "encryption_key" not in _body(body)
 
 
 @pytest.mark.parametrize("name,api,_model", _serializers())
@@ -70,13 +71,14 @@ def test_list_and_delete_send_the_key_the_same_way(name, api, _model):
     _, _, delete_headers, _, _ = api._delete_user_serialize(
         "idx", "ab", KEY_HEX, None, None, None, 0
     )
-    assert list_headers.get("X-Index-Key") == KEY_HEX
-    assert delete_headers.get("X-Index-Key") == KEY_HEX
+    assert list_headers.get("X-Encryption-Key") == KEY_HEX
+    assert delete_headers.get("X-Encryption-Key") == KEY_HEX
 
 
-def test_request_model_has_no_index_key_field():
-    assert "index_key" not in CreateUserRequest.model_fields
-    assert "index_key" not in AsyncCreateUserRequest.model_fields
+def test_request_model_has_no_key_field():
+    for model in (CreateUserRequest, AsyncCreateUserRequest):
+        assert "encryption_key" not in model.model_fields
+        assert "index_key" not in model.model_fields
 
 
 def _api_client():
@@ -86,33 +88,35 @@ def _api_client():
 
 
 @pytest.mark.parametrize("key,header", [(KEY, KEY_HEX), (None, None)])
-def test_sdk_create_user_passes_the_key_as_x_index_key(key, header):
+def test_sdk_create_user_passes_the_key_as_x_encryption_key(key, header):
     api = MagicMock()
-    api.create_user.return_value = CreateUserResponse(user_id="u", api_key="cdbk_x")
-    index = EncryptedIndex("idx", key, api, _api_client())
+    api.users.create_user.return_value = CreateUserResponse(
+        user_id="u", api_key="cdbk_x"
+    )
+    index = Collection("idx", key, api, _api_client())
 
     assert index.create_user(["read"]) == {"user_id": "u", "api_key": "cdbk_x"}
 
-    kwargs = api.create_user.call_args.kwargs
-    assert kwargs["x_index_key"] == header
+    kwargs = api.users.create_user.call_args.kwargs
+    assert kwargs["x_encryption_key"] == header
     assert kwargs["create_user_request"].to_dict() == {"permissions": ["read"]}
 
 
 @pytest.mark.parametrize("key,header", [(KEY, KEY_HEX), (None, None)])
-def test_async_sdk_create_user_passes_the_key_as_x_index_key(key, header):
+def test_async_sdk_create_user_passes_the_key_as_x_encryption_key(key, header):
     api = MagicMock()
-    api.create_user = AsyncMock(
+    api.users.create_user = AsyncMock(
         return_value=CreateUserResponse(user_id="u", api_key="cdbk_x")
     )
     api_client = _api_client()
     api_client.close = AsyncMock()
-    index = AsyncEncryptedIndex("idx", key, api, api_client)
+    index = AsyncCollection("idx", key, api, api_client)
 
     result = asyncio.run(index.create_user(["read"]))
 
     assert result == {"user_id": "u", "api_key": "cdbk_x"}
-    kwargs = api.create_user.call_args.kwargs
-    assert kwargs["x_index_key"] == header
+    kwargs = api.users.create_user.call_args.kwargs
+    assert kwargs["x_encryption_key"] == header
     assert kwargs["create_user_request"].to_dict() == {"permissions": ["read"]}
 
 
@@ -143,7 +147,7 @@ def test_sync_client_does_not_follow_redirects_with_the_key():
             self.send_response(307)
             self.send_header(
                 "Location",
-                f"http://localhost:{target.server_port}/v1/indexes/idx/users",
+                f"http://localhost:{target.server_port}/v1/collections/idx/users",
             )
             self.send_header("Content-Length", "0")
             self.end_headers()
@@ -157,8 +161,8 @@ def test_sync_client_does_not_follow_redirects_with_the_key():
     try:
         client = Client(f"http://127.0.0.1:{origin.server_port}", api_key="k")
         with pytest.raises(ApiException) as err:
-            client.api.create_user(
-                "idx", CreateUserRequest(permissions=["read"]), x_index_key=KEY_HEX
+            client.api.users.create_user(
+                "idx", CreateUserRequest(permissions=["read"]), x_encryption_key=KEY_HEX
             )
         assert err.value.status == 307
         assert seen == []

@@ -18,6 +18,7 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 
+from cyborgdb._deprecation import warn_deprecated
 from cyborgdb.exceptions import ValidationError, _ArgumentTypeError
 
 _EPOCH = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
@@ -49,10 +50,10 @@ def coerce_datetimes(value):
     return value
 
 
-def validate_index_key(index_key: bytes) -> None:
-    """Raise ValidationError unless ``index_key`` is a 32-byte ``bytes`` object."""
-    if not isinstance(index_key, bytes) or len(index_key) != 32:
-        raise ValidationError("index_key must be a 32-byte bytes object")
+def validate_encryption_key(encryption_key: bytes) -> None:
+    """Raise ValidationError unless ``encryption_key`` is a 32-byte ``bytes`` object."""
+    if not isinstance(encryption_key, bytes) or len(encryption_key) != 32:
+        raise ValidationError("encryption_key must be a 32-byte bytes object")
 
 
 def apply_full_text_implication(
@@ -125,10 +126,10 @@ def _vectors_to_b64(vectors: np.ndarray) -> str:
     return base64.b64encode(vectors.tobytes()).decode("ascii")
 
 
-def _encode_contents(value):
-    """Send bytes-like contents as their UTF-8 text; strings pass through.
+def _encode_document(value):
+    """Send a bytes-like document as its UTF-8 text; strings pass through.
 
-    The service transports contents as JSON strings, so bytes that aren't
+    The service transports documents as JSON strings, so bytes that aren't
     valid UTF-8, and strings with no UTF-8 form (lone surrogates, e.g. from
     ``surrogateescape``), can't round-trip and are rejected here.
     """
@@ -137,16 +138,52 @@ def _encode_contents(value):
             return bytes(value).decode("utf-8")
         except UnicodeDecodeError as e:
             raise ValidationError(
-                f"contents must be valid UTF-8 (invalid byte at position {e.start})"
+                f"document must be valid UTF-8 (invalid byte at position {e.start})"
             ) from None
     if isinstance(value, str):
         try:
             value.encode("utf-8")
         except UnicodeEncodeError as e:
             raise ValidationError(
-                f"contents must be valid UTF-8 (lone surrogate at position {e.start})"
+                f"document must be valid UTF-8 (lone surrogate at position {e.start})"
             ) from None
     return value
+
+
+def _same_text(a, b) -> bool:
+    """Whether two document values hold the same text: equal strings, or equal
+    bytes once a string is encoded as UTF-8."""
+    if a is b or a == b:
+        return True
+    if a is None or b is None:
+        return False
+    try:
+        as_bytes = [
+            v.encode("utf-8") if isinstance(v, str) else bytes(v) for v in (a, b)
+        ]
+    except (TypeError, ValueError, UnicodeEncodeError):
+        return False
+    return as_bytes[0] == as_bytes[1]
+
+
+def _item_document(item_dict: Dict[str, Any]):
+    """The item's text, from ``document`` or its deprecated key ``contents``.
+    Returns ``(present, value)``. Both keys with the same text is accepted, so
+    an item read back by ``get()`` (which carries both) can be upserted as is;
+    both with different text is a ValidationError."""
+    if "contents" in item_dict:
+        if "document" in item_dict:
+            if _same_text(item_dict["document"], item_dict["contents"]):
+                return True, item_dict["document"]
+            raise ValidationError(
+                "an item has both 'document' and its deprecated name 'contents', "
+                "with different text; use only 'document'"
+            )
+        warn_deprecated("the item key 'contents'", "'document'", stacklevel=5)
+        return True, item_dict["contents"]
+    if "document" in item_dict:
+        return True, item_dict["document"]
+    return False, None
 
 
 def hybrid_query_kwargs(
@@ -178,8 +215,8 @@ def hybrid_query_kwargs(
 
 def build_upsert_request(
     models,
-    index_name: str,
-    index_key_hex: Optional[str],
+    collection_name: str,
+    encryption_key_hex: Optional[str],
     arg1: Union[List[Dict[str, Any]], List[str]],
     arg2: Optional[Any],
 ):
@@ -208,8 +245,9 @@ def build_upsert_request(
             if "vector" in item_dict:
                 item["vector"] = _float32_list(item_dict["vector"])
 
-            if "contents" in item_dict:
-                item["contents"] = _encode_contents(item_dict["contents"])
+            has_document, document = _item_document(item_dict)
+            if has_document:
+                item["document"] = _encode_document(document)
 
             if "metadata" in item_dict:
                 item["metadata"] = coerce_datetimes(item_dict["metadata"])
@@ -226,35 +264,36 @@ def build_upsert_request(
             items.append({"id": str(id_val), "vector": _float32_list(vector)})
 
     return models.UpsertRequest(
-        items=items, index_key=index_key_hex, index_name=index_name
+        items=items,
+        encryption_key=encryption_key_hex,
+        collection_name=collection_name,
     )
 
 
-def _wrap_binary_contents(
-    models,
-    contents: Optional[List[Optional[Union[str, bytes, bytearray]]]],
+def _wrap_binary_documents(
+    documents: Optional[List[Optional[Union[str, bytes, bytearray]]]],
 ):
-    """Encode per-item contents as UTF-8 text, the same way ``upsert()``
+    """Encode per-item documents as UTF-8 text, the same way ``upsert()``
     does on the JSON path.
 
     ``None`` becomes ``""`` rather than staying ``None``, so the list stays
     aligned with ``ids`` however the serializer treats null entries. The
-    service treats empty contents as absent, so the stored result is the
+    service treats an empty document as absent, so the stored result is the
     same.
     """
-    if contents is None:
+    if documents is None:
         return None
-    return ["" if value is None else _encode_contents(value) for value in contents]
+    return ["" if value is None else _encode_document(value) for value in documents]
 
 
 def build_binary_upsert_request(
     models,
-    index_name: str,
-    index_key_hex: Optional[str],
+    collection_name: str,
+    encryption_key_hex: Optional[str],
     ids: List[str],
     vectors: np.ndarray,
     metadata: Optional[List[Optional[Dict[str, Any]]]],
-    contents: Optional[List[Optional[Union[str, bytes]]]],
+    documents: Optional[List[Optional[Union[str, bytes]]]],
 ):
     """Validate the inputs and assemble the ``BinaryUpsertRequest``."""
     if not isinstance(vectors, np.ndarray):
@@ -274,7 +313,7 @@ def build_binary_upsert_request(
         raise ValidationError(
             f"Number of ids ({len(ids)}) must match number of vectors ({vectors.shape[0]})"
         )
-    for name, values in (("metadata", metadata), ("contents", contents)):
+    for name, values in (("metadata", metadata), ("documents", documents)):
         if values is not None and len(values) != len(ids):
             raise ValidationError(
                 f"Number of {name} entries ({len(values)}) must match number of ids ({len(ids)})"
@@ -287,21 +326,26 @@ def build_binary_upsert_request(
         metadata=(
             [coerce_datetimes(m) for m in metadata] if metadata is not None else None
         ),
-        contents=_wrap_binary_contents(models, contents),
+        document=_wrap_binary_documents(documents),
     )
 
     return models.BinaryUpsertRequest(
-        index_name=index_name,
-        index_key=index_key_hex,
+        collection_name=collection_name,
+        encryption_key=encryption_key_hex,
         batch=batch,
     )
 
 
 _QUERY_INCLUDE = ("distance", "metadata")
-_GET_INCLUDE = ("vector", "contents", "metadata")
+_GET_INCLUDE = ("vector", "document", "metadata")
+# Accepted by get() besides _GET_INCLUDE: the deprecated name for "document".
+_GET_INCLUDE_DEPRECATED = ("contents",)
+DEFAULT_GET_INCLUDE = _GET_INCLUDE
 
 
-def _check_include(include, allowed, method: str, hint: str = "") -> None:
+def _check_include(
+    include, allowed, method: str, hint: str = "", deprecated=()
+) -> None:
     """Reject an ``include`` the service would 422, with the service's wording,
     before the request is sent. The generated request models would otherwise
     reject it with a bare pydantic error that isn't a ``CyborgDBError``."""
@@ -312,7 +356,7 @@ def _check_include(include, allowed, method: str, hint: str = "") -> None:
         )
         raise ValidationError(message, detail=message)
     for field in include:
-        if field not in allowed:
+        if field not in allowed and field not in deprecated:
             valid = ", ".join(repr(f) for f in allowed)
             message = (
                 f"{field!r} is not a valid include field for {method}(). "
@@ -328,13 +372,23 @@ def validate_query_include(include: Optional[List[str]]) -> None:
             include,
             _QUERY_INCLUDE,
             "query",
-            ' To retrieve contents, call index.get(ids, include=["contents"])'
+            ' To retrieve documents, call collection.get(ids, include=["document"])'
             " after querying.",
         )
 
 
-def validate_get_include(include: List[str]) -> None:
-    _check_include(include, _GET_INCLUDE, "get")
+def validate_get_include(include: List[str]) -> List[str]:
+    """Check ``include`` and return it as the request sends it: the deprecated
+    ``"contents"`` (which warns) becomes ``"document"``, without duplicates."""
+    _check_include(include, _GET_INCLUDE, "get", deprecated=_GET_INCLUDE_DEPRECATED)
+    if "contents" in include:
+        warn_deprecated('include value "contents"', '"document"', stacklevel=4)
+    sent: List[str] = []
+    for field in include:
+        field = "document" if field == "contents" else field
+        if field not in sent:
+            sent.append(field)
+    return sent
 
 
 def _query_options(
@@ -365,10 +419,10 @@ def _query_options(
 
 def build_query_request(
     models,
-    index_name: str,
-    index_key_hex: Optional[str],
+    collection_name: str,
+    encryption_key_hex: Optional[str],
     query_vectors: Optional[Union[List[List[float]], List[float]]],
-    query_contents: Optional[str],
+    query_document: Optional[str],
     top_k: Optional[int],
     n_probes: Optional[int],
     filters: Optional[Dict[str, Any]],
@@ -380,11 +434,11 @@ def build_query_request(
     """Assemble the JSON ``QueryRequest`` for ``query``.
 
     ``query_vectors`` is a flat list (single query), a list of vectors (batch),
-    or None (content-based query). Numpy input is routed to the binary endpoint
+    or None (a query by ``query_document``). Numpy input is routed to the binary endpoint
     by the caller before reaching here.
 
     Returns the request and whether exactly one query was sent (a flat vector,
-    a batch of one, or contents), which decides the result shape.
+    a batch of one, or a document), which decides the result shape.
     """
     vector_list = None
     is_single_query = False
@@ -404,22 +458,22 @@ def build_query_request(
     # The generated model accepts neither (both fields are optional), so
     # reject it here rather than send a request the service can't answer.
     # Pure BM25 search is query_metadata(text=...).
-    if vector_list is None and query_contents is None:
-        raise ValidationError("query requires query_vectors or query_contents")
+    if vector_list is None and query_document is None:
+        raise ValidationError("query requires query_vectors or query_document")
 
     # One request model covers single and batch queries: query_vectors is
     # an anyOf(List[float], List[List[float]]) wrapper.
     query_kwargs = {
-        "index_key": index_key_hex,
-        "index_name": index_name,
+        "encryption_key": encryption_key_hex,
+        "collection_name": collection_name,
         "query_vectors": (
             models.QueryRequestQueryVectors(vector_list)
             if vector_list is not None
             else None
         ),
     }
-    if query_contents is not None:
-        query_kwargs["query_contents"] = query_contents
+    if query_document is not None:
+        query_kwargs["query_document"] = query_document
     query_kwargs.update(
         _query_options(top_k, n_probes, filters, include, greedy, rerank_mult)
     )
@@ -428,7 +482,7 @@ def build_query_request(
 
     single_query = (
         is_single_query
-        or query_contents is not None
+        or query_document is not None
         or (vector_list is not None and len(vector_list) == 1)
     )
     return query_request, single_query
@@ -487,8 +541,8 @@ def parse_query_response(
 
 def build_binary_query_request(
     models,
-    index_name: str,
-    index_key_hex: Optional[str],
+    collection_name: str,
+    encryption_key_hex: Optional[str],
     query_vectors: np.ndarray,
     top_k: Optional[int],
     n_probes: Optional[int],
@@ -520,8 +574,8 @@ def build_binary_query_request(
     )
 
     request_kwargs = {
-        "index_name": index_name,
-        "index_key": index_key_hex,
+        "collection_name": collection_name,
+        "encryption_key": encryption_key_hex,
         "batch": batch,
     }
     request_kwargs.update(
@@ -552,8 +606,8 @@ def parse_binary_query_response(
 
 def build_query_metadata_request(
     models,
-    index_name: str,
-    index_key_hex: Optional[str],
+    collection_name: str,
+    encryption_key_hex: Optional[str],
     filters: Optional[Dict[str, Any]],
     top_k: Optional[int],
     order_by: Optional[Union[str, Dict[str, int]]],
@@ -575,8 +629,8 @@ def build_query_metadata_request(
         ascending = int(direction) >= 0
 
     request_kwargs = {
-        "index_key": index_key_hex,
-        "index_name": index_name,
+        "encryption_key": encryption_key_hex,
+        "collection_name": collection_name,
         "filters": coerce_datetimes(filters or {}),
         "top_k": top_k,
         # order_by is an anyOf(str, {field: 1|-1}); after the normalization
@@ -610,7 +664,10 @@ def parse_query_metadata_response(response, text: Optional[str]) -> List[Dict]:
 
 def parse_get_response(response, include: List[str]) -> List[Dict[str, Any]]:
     """Convert the get-vectors response into plain item dicts, keeping only the
-    requested fields. Metadata that arrives as a JSON string is decoded."""
+    requested fields. Metadata that arrives as a JSON string is decoded.
+
+    The text is returned as ``document`` and, for code written before v0.19,
+    under the deprecated key ``contents`` too."""
     items = []
     if hasattr(response, "results"):
         for item in response.results:
@@ -619,8 +676,9 @@ def parse_get_response(response, include: List[str]) -> List[Dict[str, Any]]:
             if "vector" in include and hasattr(item, "vector"):
                 item_dict["vector"] = item.vector
 
-            if "contents" in include and hasattr(item, "contents"):
-                item_dict["contents"] = item.contents
+            if "document" in include and hasattr(item, "document"):
+                item_dict["document"] = item.document
+                item_dict["contents"] = item.document
 
             if "metadata" in include and hasattr(item, "metadata"):
                 if isinstance(item.metadata, str):
@@ -638,7 +696,7 @@ def parse_get_response(response, include: List[str]) -> List[Dict[str, Any]]:
 
 def parse_metadata_schema(schema) -> Dict[str, Dict[str, bool]]:
     """Describe's per-field policies as plain dicts, the shape
-    ``create_index`` accepts. An older service omits the field; that is ``{}``."""
+    ``create_collection`` accepts. An older service omits the field; that is ``{}``."""
     return {
         field: {
             "filterable": policy.filterable,
@@ -664,9 +722,11 @@ def parse_bm25(config) -> Optional[Dict[str, Any]]:
 def parse_describe_response(response) -> Dict[str, Any]:
     """The describe endpoint's response as a plain dict, so generated models
     never leak out of the wrapper. ``embedding_model`` is present only when
-    the index has one."""
+    the collection has one. The name is returned as ``collection_name`` and,
+    for code written before v0.19, under the deprecated key ``index_name``."""
     described = {
-        "index_name": response.index_name,
+        "collection_name": response.collection_name,
+        "index_name": response.collection_name,
         "index_type": response.index_type,
         "dimension": response.dimension,
         "metric": response.metric,
@@ -682,11 +742,19 @@ def parse_describe_response(response) -> Dict[str, Any]:
 
 
 def parse_training_status(response) -> Dict[str, Any]:
-    """The training-status response as the two documented fields; the worker
-    and queue internals the service also reports stay out of the public API."""
+    """The training queue as a plain dict. ``training_indexes`` and
+    ``queued_indexes`` repeat ``training_collections`` and
+    ``queued_collections`` under their deprecated names, for code written
+    before v0.19."""
+    training = list(response.training_collections)
+    queued = list(response.queued_collections)
     return {
-        "training_indexes": list(response.training_indexes),
-        "retrain_threshold": response.retrain_threshold,
+        "training_collections": training,
+        "queued_collections": queued,
+        "currently_training": response.currently_training,
+        "worker_running": response.worker_running,
+        "training_indexes": list(training),
+        "queued_indexes": list(queued),
     }
 
 
