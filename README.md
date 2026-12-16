@@ -203,7 +203,8 @@ collection.delete_user(reader["user_id"])  # revoke; the key stops working immed
 ```
 
 A user authenticates with their `cdbk_` key and needs no encryption key of their
-own — they load the collection by name and the service resolves its key:
+own — they load the collection by name and the service opens it with the user's
+own key:
 
 ```python
 user = Client(base_url, api_key=reader["api_key"])
@@ -212,11 +213,9 @@ coll.query(query_vectors=[...], top_k=5)  # allowed for 'read'
 coll.upsert(items)  # raises ValueError for read-only users
 ```
 
-> User keys resolve the encryption key server-side, so they work against
-> **KMS-backed** collections. A collection created with an SDK-supplied
-> `encryption_key` (`provider: none`) has no server-side key for the service to
-> resolve on a user's behalf. See the
-> service's `rbac.md` for the full design.
+> User keys work on KMS-backed collections and on collections created with an
+> `encryption_key`. For the latter, the admin loads the collection with its key
+> to manage users; the user still loads it with no key.
 
 ### Async usage
 
