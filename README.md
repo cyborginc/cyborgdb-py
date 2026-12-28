@@ -56,7 +56,7 @@ pip install cyborgdb
 from cyborgdb import Client
 
 client = Client(
-    "https://localhost:8000", "your-service-root-key"
+    "http://localhost:8000", "your-service-root-key"
 )  # api_key optional; only if the service was started with one
 
 # Generate a 32-byte encryption key
@@ -87,7 +87,7 @@ collection.upsert(items)
 
 # Query the encrypted collection
 query_vector = [0.2] * 128  # 128 dimensions
-results = collection.query(query_vectors=query_vector, top_k=5)
+results = collection.query(query_vectors=query_vector, top_k=5, include=["distance"])
 
 # Print the results
 for result in results:
@@ -101,7 +101,9 @@ for result in results:
 # Search with multiple query vectors simultaneously
 query_vectors = [[0.1] * 128, [0.2] * 128]
 
-batch_results = collection.query(query_vectors=query_vectors, top_k=5)
+batch_results = collection.query(
+    query_vectors=query_vectors, top_k=5, include=["distance"]
+)
 
 # Print the results (batch queries return list of lists)
 for i, query_results in enumerate(batch_results):
@@ -238,7 +240,9 @@ async def main():
             collection_name="my-collection", encryption_key=encryption_key
         )
 
-        results = await collection.query(query_vectors=np.random.rand(128), top_k=5)
+        results = await collection.query(
+            query_vectors=np.random.rand(128), top_k=5, include=["distance"]
+        )
         for r in results:
             print(f"ID: {r['id']}, Distance: {r['distance']:.4f}")
 
